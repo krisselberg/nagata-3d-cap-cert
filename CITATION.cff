@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this computer-assisted proof, locked certificates, or standalone CPU FLINT/Arb verifiers, please cite the paper below."
+title: "A Computer-Assisted Existence Proof of a Three-Dimensional Wall-Bounded Plane Couette Equilibrium in Nagata's Symmetry Class"
+version: "1.0.0"
+repository-code: "https://github.com/krisselberg/nagata-3d-cap-cert"
+authors:
+  - family-names: "Selberg"
+    given-names: "Kristoffer"
+    email: "kselberg@alumni.princeton.edu"
+    orcid: "https://orcid.org/0009-0007-7995-7655"
+type: software
+license: MIT
+date-released: "2026-12-08"
+keywords:
+  - Navier-Stokes equations
+  - plane Couette flow
+  - Nagata equilibrium
+  - computer-assisted proof
+  - interval arithmetic
+  - Ozaki Scheme II
+  - FLINT Arb

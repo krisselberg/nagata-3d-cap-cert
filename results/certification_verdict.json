@@ -1,0 +1,47 @@
+{
+  "project_id": "nagata-3d-cap-cert",
+  "verdict": "PASS",
+  "all_gates_pass": true,
+  "gates": {
+    "G1_hardware_soundness_and_subnormal": {
+      "sass_non_div_sqrt_DFMA_eq_0": true,
+      "sass_cert_FFMA_eq_0": true,
+      "sass_bare_ldexp_eq_0": true,
+      "sass_directed_rounding_RP_RM_gt_0": true,
+      "arb266_clean_violations_eq_0": true,
+      "arb266_subnormal_ozaki2_tests_ge_4": true,
+      "arb266_subnormal_ozaki2_violations_eq_0": true,
+      "arb266_mutant_catch_rate_eq_1": true,
+      "sylvester_unit_ok": true,
+      "PASS": true
+    },
+    "G2_unified_R0_to_inf_proof": {
+      "zero_fp64_padding": true,
+      "zero_heuristic_pads": true,
+      "subnormal_safe_ldexp": true,
+      "strain_sylvester_3x3_fail_count_eq_0": true,
+      "lam_min_Q3_lo_gt_0": true,
+      "Z1_hi_lt_1": true,
+      "disc_lo_gt_0": true,
+      "p_hi_rstar_lt_0": true,
+      "Z1_plus_Z2_rstar_hi_lt_1": true,
+      "u_V_lo_over_rstar_gt_10": true,
+      "dux_L2_lo_over_rstar_gt_10": true,
+      "PASS": true
+    },
+    "G3_independent_266bit_arb_audit": {
+      "arb_precision_bits_ge_256": true,
+      "exact_shen_bc_div_sym_zero": true,
+      "F_direct_conv_ok": true,
+      "Lcc_direct_arb_ok": true,
+      "I_minus_AL_ok": true,
+      "Dchol_minus_LLT_ok": true,
+      "Q_stokes_ok": true,
+      "strain_sylvester_arb_ok": true,
+      "arb_Q3_sylvester_pd": true,
+      "arb_p_rstar_lt_0": true,
+      "arb_contraction_lt_1": true,
+      "PASS": true
+    }
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "project_id": "nagata-3d-cap-cert",
+  "title": "A Computer-Assisted Existence Proof of a Three-Dimensional Wall-Bounded Plane Couette Equilibrium in Nagata's Symmetry Class",
+  "author": "Kristoffer Selberg",
+  "release_tag": "v1.0.0",
+  "pde_specification": {
+    "domain": "[0, 2*pi/alpha] x [-1, 1] x [0, 2*pi/beta]",
+    "alpha_exact": "9/16",
+    "beta_exact": "9/8",
+    "Re_exact": "140",
+    "boundary_conditions": "Exact no-slip walls u_tot = (+-1, 0, 0) at y = +-1 (perturbation u = 0 at y = +-1)",
+    "incompressibility": "div(u) = 0 identically via exact Shen Dirichlet/Clamped velocity-vorticity basis",
+    "symmetry_subspace": "Nagata order-4 group G = {I, S, Omega, S*Omega} pinning both x and z translations"
+  },
+  "certification_parameters": {
+    "u_bar_support": {"Kx_max": 31, "Kz_max": 31, "S_max": 56, "Ny_max": 53},
+    "u0_base_support": {"Kx_b": 20, "Kz_b": 20, "Ny_b": 40},
+    "stokes_shells": {"R_c": 17.5, "R_N": 25.0, "R_ext": 34.0},
+    "jacobian_quadrature_Nq": 192,
+    "far_tail_stokes_M": 100,
+    "far_tail_stokes_Ncc": 104,
+    "far_tail_mode_poly_deg": 60,
+    "svd_lowrank_K": 256,
+    "tau": 0.13,
+    "strain_grid": [128, 128, 129],
+    "zero_fp64_padding": true,
+    "zero_heuristic_pads": true,
+    "subnormal_safe_ldexp": true
+  },
+  "verification_gates": {
+    "hardware_soundness_and_subnormal": {
+      "sass_non_div_sqrt_DFMA_eq": 0,
+      "sass_unexplained_DFMA_eq": 0,
+      "sass_cert_FFMA_eq": 0,
+      "sass_bare_ldexp_eq": 0,
+      "sass_directed_rounding_RP_RM_gt": 0,
+      "arb266_clean_violations_eq": 0,
+      "arb266_subnormal_ozaki2_tests_min": 4,
+      "arb266_subnormal_ozaki2_violations_eq": 0,
+      "arb266_mutant_catch_rate_eq": 1.0,
+      "expanded_kernel_rng_seed": 202612083,
+      "required_runtime_precondition_traps": [
+        "iv_sincos_abs_x_gt_100",
+        "iv_sincos_width_gt_0p05",
+        "iv_div_nz_zero_in_b",
+        "non_dyadic_alpha_or_beta",
+        "ozaki2_K_ge_131072",
+        "ozaki2_K_times_2p100_ge_Phalf",
+        "check_pow2_N_ge_1024_rejected"
+      ]
+    },
+    "dual_gpu_architectures": {
+      "architectures_required": ["sm_80 (A100)", "sm_90 (H100)"],
+      "both_must_pass_full_re140_cert": true,
+      "both_must_pass_sass_and_kernel_suite": true
+    },
+    "unified_R0_to_inf_proof": {
+      "zero_fp64_padding": true,
+      "zero_heuristic_pads": true,
+      "strain_sylvester_3x3_fail_count_eq": 0,
+      "lam_min_Q3_lo_gt": 0.0,
+      "Z1_hi_lt": 1.0,
+      "disc_lo_gt": 0.0,
+      "p_hi_rstar_lt": 0.0,
+      "Z1_plus_Z2_rstar_hi_lt": 1.0,
+      "u_V_lo_over_rstar_gt": 10.0,
+      "dux_L2_lo_over_rstar_gt": 10.0
+    },
+    "independent_266bit_arb_audit": {
+      "arb_precision_dps": 80,
+      "arb_precision_bits_min": 256,
+      "exact_shen_bc_and_div_exact_zero": true,
+      "exact_nagata_symmetry_exact_zero": true,
+      "F_direct_conv_spotchecks_min": 64,
+      "F_direct_conv_violations_eq": 0,
+      "Lcc_direct_arb_spotchecks_min": 64,
+      "Lcc_direct_arb_violations_eq": 0,
+      "I_minus_AL_spotchecks_min": 128,
+      "I_minus_AL_violations_eq": 0,
+      "Dchol_minus_LLT_spotchecks_min": 64,
+      "Dchol_minus_LLT_violations_eq": 0,
+      "Q_stokes_orbits_checked_min": 16,
+      "Q_stokes_violations_eq": 0,
+      "strain_sylvester_arb_spotchecks_min": 16,
+      "strain_sylvester_arb_violations_eq": 0,
+      "all_analytical_constants_reverified": true,
+      "arb_Q3_sylvester_pd": true,
+      "arb_p_rstar_lt_0": true,
+      "arb_contraction_lt_1": true
+    },
+    "far_tail_arb_audit": {
+      "arb_precision_dps": 80,
+      "arb_precision_bits": 266,
+      "core_sample_rng_seed": 202612082,
+      "core_sample_size": 256,
+      "jacobian_slice_rng_seed": 202612091,
+      "min_L_col_c_entries_recomputed": 256,
+      "min_L_ext_c_entries_recomputed": 256,
+      "min_L_c_col_entries_recomputed": 64,
+      "min_L_c_ext_entries_recomputed": 64,
+      "min_L_cc_B_entries_recomputed": 64,
+      "exact_theorem_stokes_comp_energy_upper_bound": true,
+      "cpu_recomputed_delta_bessel_V": true,
+      "strict_cap_sq_lb_certainly_le": true,
+      "never_skip_rem_hi_check": true,
+      "full_core_modes_required": 5075,
+      "full_svd_rows_Ac_required": 256,
+      "full_svd_rows_Wccol_required": 256,
+      "max_violations_allowed": 0,
+      "output_json_full": "results/sm90_h100_arb_far_tail_full5075.json",
+      "output_json_bundle256": "results/sm90_h100_arb_far_tail_bundle256.json",
+      "compact_svd256_asset": "results/sm90_h100_svd256_bundle.npz"
+    },
+    "multigrid_branch_continuation": {
+      "grids": [
+        {"name": "coarse", "Kx": 3, "Kz": 4, "Ny": 16},
+        {"name": "fine", "Kx": 5, "Kz": 6, "Ny": 20},
+        {"name": "ultrafine", "Kx": 6, "Kz": 8, "Ny": 24}
+      ],
+      "output_json": "results/branch_id_multigrid.json"
+    }
+  }
+}

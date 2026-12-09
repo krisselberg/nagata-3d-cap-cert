@@ -1,0 +1,82 @@
+{
+  "box": {
+    "alpha": 0.5625,
+    "beta": 1.125,
+    "alpha_exact": "9/16",
+    "beta_exact": "9/8",
+    "Re": 140.0
+  },
+  "Re_SN_box_coarse_Kx3Kz4Ny16": 135.55516201923257,
+  "Re_SN_box_fine_Kx5Kz6Ny20": 128.54436554306034,
+  "Re_SN_box_ultrafine_Kx6Kz8Ny24": 127.63395954653197,
+  "fold_continuation_steps": {
+    "Kx3Kz4Ny16": 8,
+    "Kx5Kz6Ny20": 17,
+    "Kx6Kz8Ny24": 4
+  },
+  "fold_grid_convergence_diff_fine_vs_ultrafine": 0.9104059965283682,
+  "waleffe2003_reference_box": {
+    "alpha": 0.577,
+    "gamma": 1.15,
+    "Re_SN": 127.7
+  },
+  "certified_shen_Re140": {
+    "E_pert_volavg": 0.05344199522663768,
+    "E_tot_volavg": 0.145308307393546,
+    "u_L2_mu": 0.46235049573516274,
+    "D_norm": 1.671818032058954,
+    "I_wall": 1.6718180320589278,
+    "u_V_norm": 1.1591531668066595,
+    "dux_L2_norm": 0.09283487105279303
+  },
+  "lower_branch_EQ1_Re140_Kx5Kz6Ny20": {
+    "E_pert_volavg": 0.05356963578032416,
+    "E_tot_volavg": 0.14519421351174966,
+    "u_L2_mu": 0.4629023040786216,
+    "D_norm": 1.6744025524826316,
+    "I_wall": 1.6744027023803536,
+    "u_V_norm": 1.1613806890788492,
+    "dux_L2_norm": 0.09312395072476974,
+    "newton_res_inf": 3.846710416970472e-13
+  },
+  "upper_branch_EQ2_Re140_Kx5Kz6Ny20": {
+    "E_pert_volavg": 0.06281111114451343,
+    "E_tot_volavg": 0.12383417309249375,
+    "u_L2_mu": 0.5012428997781951,
+    "D_norm": 2.0163376689669574,
+    "I_wall": 2.0163213795965484,
+    "u_V_norm": 1.4257192353103447,
+    "dux_L2_norm": 0.1488438355692691,
+    "newton_res_inf": 9.261772399646574e-13
+  },
+  "lower_branch_EQ1_Re140_Kx6Kz8Ny24": {
+    "E_pert_volavg": 0.053422384904431276,
+    "E_tot_volavg": 0.14532662174924252,
+    "u_L2_mu": 0.46226565913738943,
+    "D_norm": 1.6714259160942404,
+    "I_wall": 1.671426054747301,
+    "u_V_norm": 1.1588148394754358,
+    "dux_L2_norm": 0.09279445712044393,
+    "newton_res_inf": 1.6737788020635018e-13
+  },
+  "upper_branch_EQ2_Re140_Kx6Kz8Ny24": {
+    "E_pert_volavg": 0.06287398845462128,
+    "E_tot_volavg": 0.12357590378046171,
+    "u_L2_mu": 0.5014937226112458,
+    "D_norm": 2.0204649557436674,
+    "I_wall": 2.0204648341764146,
+    "u_V_norm": 1.4286111827531436,
+    "dux_L2_norm": 0.1495989020013117,
+    "newton_res_inf": 2.8149458943897913e-13
+  },
+  "V_dist_cert_to_lower_branch_Kx5Kz6Ny20": 0.0128060153655202,
+  "V_dist_cert_to_upper_branch_Kx5Kz6Ny20": 0.5545612360598261,
+  "V_dist_cert_to_lower_branch_Kx6Kz8Ny24": 0.004607570050497628,
+  "V_dist_cert_to_upper_branch_Kx6Kz8Ny24": 0.5621089325459289,
+  "rel_V_dist_to_lower_Kx5Kz6Ny20": 0.011047733580195769,
+  "rel_V_dist_to_upper_Kx5Kz6Ny20": 0.478419290858327,
+  "rel_V_dist_to_lower_Kx6Kz8Ny24": 0.003974944970552063,
+  "rel_V_dist_to_upper_Kx6Kz8Ny24": 0.48493067925999606,
+  "certified_branch": "LOWER_BRANCH",
+  "elapsed_s": 1970.5853135000216
+}

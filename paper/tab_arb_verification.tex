@@ -1,0 +1,49 @@
+\begin{table}[t]
+\centering
+\caption{PTX/SASS ISA inspection (45/45 custom kernels), runtime precondition traps, and at least $266$-bit CPU FLINT/Arb kernel soundness battery (99,062 counted entries, $0$ violations on both \texttt{sm\_80} and \texttt{sm\_90}; $1/4$ subnormal $I - AB$ case checked at $400$-digit/$1{,}332$-bit precision and the other three at $80$-digit precision). Executable mutant breakdown: $40/40$ original combined rounding-plus-envelope (comb.) cases, $8/8$ original rounding-only (RO) batched GEMM cases, and $16/16$ expanded combined cases. The separate RO comparison catches $48/56$ across seven direct-interval families ($40/40$ expanded direct, $8/8$ batched GEMM$^{\dagger}$ overlapping with the original eight, and $0/8$ wide-interval Jacobian cases$^{*}$; $16/48$ successful direct tests have positive primary input width, and combined Jacobian observes optional interval endpoints).}
+\label{tab:arb_verification}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{3.3cm}p{5.5cm}p{2.6cm}c p{2.7cm}@{}}
+\toprule
+Check & Scope / Audited Objects & Checked & Viols. & Mutants Caught \\
+\midrule
+PTX/SASS ISA (\texttt{sm\_80}, \texttt{sm\_90}) & 45/45 custom kernels (\texttt{sm\_80}: 6,363 dir., DMUL 2,472/2,373; \texttt{sm\_90}: 6,369 dir., DMUL 2,475/2,376; 394 plain) & $0$ PTX \texttt{fma}, 136/136 \texttt{DFMA} near \texttt{MUFU} & $0$ & n/a \\
+Precondition traps & Trig.\ $|x|>100$/width, zero-div., dyadic $\alpha/\beta$, CRT $K$/$P$, $N\ge 1024$ & $7/7$ traps (both GPUs) & $0$ & n/a \\
+3D Cheb--Fourier conv. & $12$ random \& wide-interval 3D fields & 13,824 entries & $0$ & 12/12 (comb.) \\
+Ozaki-II INT8 GEMM & $8$ standard + $4$ subnormal ($10^{-320}$) $64\times 64$ & 49,152 entries & $0$ & 12/12 (comb.) \\
+Trig/exp kernels & $8$ batches incl.\ $76$ inputs $> 750$ ($\max t_{\mathrm{hi}} = 779.92$) & 3,072 fn-pts & $0$ & 8/8 (comb.) \\
+Interval Jacobian & $8$ random $12\times 12$ 3D Nagata blocks & 1,152 entries & $0$ & 8/8 (comb.), 0/8 (RO$^{*}$) \\
+Batched iv.\ GEMM & $8$ full-hull $32\times 32$ interval products & 8,192 entries & $0$ & 8/8 (RO$^{\dagger}$) \\
+Expanded direct kernels & MAC, Cheb $L^2$, CSR/row sums, \texttt{div\_nz} & 1,952 entries & $0$ & 40/40 (RO) \\
+Expanded FFT/Ozaki & \texttt{fwd3d/inv3d}, tiled rect.\ Ozaki-II & 21,712 entries & $0$ & 16/16 (comb.) \\
+$3\times 3$ Sylvester unit & $3$ PD + $3$ indefinite negative controls & $6$ matrices & $0$ & n/a \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Independent at least $266$-bit CPU FLINT/Arb proof spot-checks, sampled and captured far-tail audit, and theorem assembly (zero GPU code). Core-mode far-tail upper bounds are evaluated from binary64 enclosure midpoints (relative-margin extrema recorded for CPU energies $> 10^{-20}$); the 5,075-mode audit ran on a separate read-only H100 re-run differing by $\le 8.48 \times 10^{-22}$ absolute on the 256 shared core modes (full ${\sim}4\,\mathrm{GB}$ bundle not distributed; distributed 256-mode bundle covers $5{,}223 / 436{,}629$ positive raw pre-Bessel directions, median $98.05\%$ per-mode remainder mass, plus all 543 signed Fourier-mode SVD records and re-verifies with $0$ violations). Global 3D FFT, all $2{,}113{,}536$ strain checks, unsampled far-tail orbits, and full dense Jacobian/spectral-norm products rely on the locked dual-GPU certificates.}
+\label{tab:arb_spotchecks}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{3.5cm}p{7.0cm}p{3.4cm}c@{}}
+\toprule
+Check & Scope / Audited Objects & Checked & Viols. \\
+\midrule
+Exact $\VG$ Shen consistency & $\bar{u}$ (3,885 modes) \& $u_0$ (1,681 modes) from raw Shen arrays & BC, $\nabla\cdot$, $\Omega_R$, $\mathcal{S}$ & $0$ \\
+Direct residual $F(\bar{u})$ & Algebraic $x$-momentum on fixed $k_x \in \{0,1,2\}$ schedule (pre-pressure, zero FFT) & 64 modes & 0 \\
+Direct-Arb Jacobian & Exact Stokes + $193$-node CC: $L_{cc}$ (64), $L_{\mathrm{col},c}$ (256), $L_{\mathrm{ext},c}$ (256), etc. & 768 entries & 0 \\
+Midpoint core defect & Full $n_c = 5,075$ dot products of $I_c - A_c \operatorname{mid}(L_{cc})$ & 128 entries & 0 \\
+Cholesky defect & Full $n_{\mathrm{col}} = 10,211$ dot products of $\widehat{D}_{\mathrm{chol}} - L_{\mathrm{ch}} L_{\mathrm{ch}}^T$ & 64 entries & 0 \\
+1D Stokes forms & 16 active orbits ($Q_e, Q_v$) + $Q_{0,0}$ recomputed in Arb & 336,633 entries & 0 \\
+Strain recon. \& Sylvester PD & Tightest 16 of $2{,}113{,}536$ nodes: Arb $S(U_0)$ recon.\ ($96$ comps) + $S + S_{\mathrm{grid}}I \succ 0$ & 16 pts ($96$ comps) & 0 \\
+Parseval regression & $1$-mode retained real Squire mode on $(1,0)$ ($M_{\mathrm{orb}}=2$) & $E_{\mathrm{orb}} - 1 = 0$ & $0$ \\
+Far-tail captured & Strict certainly-$\le$ \texttt{cap\_sq\_lb} on all 5,075 core modes & 23,913,400 entries & 0 \\
+Far-tail sampled upper & ${\sim}10$ orb./mode vs.\ est.\ ${\sim}8.66\times 10^6$ pos.\ raw pre-Bessel dirs. & 103,704 orb-dirs & 0 \\
+SVD signed-mode records & 543 signed records across $512$ rows ($32$ on $A_c$ row~$0$ + $511$) & 1,086 2-pt evals & 0 \\
+Theorem assembly & Scalar links, $C_4^2$, $Q_3 \succ 0$, $K_0$, $p(r^*)<0$, two-pair 3D & Full chain (both GPUs) & $0$ \\
+\bottomrule
+\end{tabular}
+\end{table}

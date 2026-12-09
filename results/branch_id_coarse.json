@@ -1,0 +1,58 @@
+{
+  "box": {
+    "alpha": 0.5625,
+    "beta": 1.125,
+    "alpha_exact": "9/16",
+    "beta_exact": "9/8",
+    "Re": 140.0
+  },
+  "Re_SN_box_coarse_Kx3Kz4Ny16": 135.5551988604356,
+  "Re_SN_box_fine_Kx5Kz6Ny20": 135.5551988604356,
+  "waleffe2003_reference_box": {
+    "alpha": 0.577,
+    "gamma": 1.15,
+    "Re_SN": 127.7
+  },
+  "certified_shen_Re140": {
+    "E_pert_volavg": 0.05344199522663768,
+    "E_tot_volavg": 0.145308307393546,
+    "u_L2_mu": 0.46235049573516274,
+    "D_norm": 1.671818032058954,
+    "I_wall": 1.6718180320589278,
+    "u_V_norm": 1.1591531668066595,
+    "dux_L2_norm": 0.09283487105279303
+  },
+  "lower_branch_EQ1_Re140_Kx5Kz6Ny20": {
+    "E_pert_volavg": 0.05356963578032416,
+    "E_tot_volavg": 0.14519421351174966,
+    "u_L2_mu": 0.4629023040786216,
+    "D_norm": 1.6744025524826316,
+    "I_wall": 1.6744027023803536,
+    "u_V_norm": 1.1613806890788492,
+    "dux_L2_norm": 0.09312395072476974,
+    "newton_res_inf": 3.846710416970472e-13
+  },
+  "upper_branch_EQ2_Re140_Kx5Kz6Ny20": {
+    "E_pert_volavg": 0.06281111114451234,
+    "E_tot_volavg": 0.12383417309249468,
+    "u_L2_mu": 0.5012428997781907,
+    "D_norm": 2.016337668966923,
+    "I_wall": 2.0163213795965054,
+    "u_V_norm": 1.4257192353103207,
+    "dux_L2_norm": 0.1488438355692647,
+    "newton_res_inf": 1.4777899778065115e-13
+  },
+  "V_dist_cert_to_lower_branch": 0.0128060153655202,
+  "V_dist_cert_to_lower_shift": [
+    0,
+    0
+  ],
+  "V_dist_cert_to_upper_branch": 0.5545612360597905,
+  "V_dist_cert_to_upper_shift": [
+    0,
+    0
+  ],
+  "rel_V_dist_to_lower": 0.011047733580195769,
+  "rel_V_dist_to_upper": 0.4784192908582963,
+  "certified_branch": "LOWER_BRANCH"
+}

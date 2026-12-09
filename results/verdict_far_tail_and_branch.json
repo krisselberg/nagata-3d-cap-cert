@@ -1,0 +1,45 @@
+{
+  "project_id": "nagata-3d-cap-cert",
+  "release_tag": "v1.0.0",
+  "timestamp_utc": "2026-12-09T06:25:26.371178+00:00",
+  "verdict": "PASS",
+  "all_gates_pass": true,
+  "gates": {
+    "F1_far_tail_captured_and_sampled_upper_bound": {
+      "core_modes_checked": 5075,
+      "cap_sq_lb_entries_checked_complete": 23913400,
+      "orbit_direction_upper_bound_checks_sampled": 103704,
+      "orbit_direction_nonzero_total_approx": 8660000,
+      "orbit_selection_rule": "~10 orbits/mode: 4 largest-GPU-remainder per side + 2 random nonzero per side + orbit 0 (103,704 sampled orbit-direction checks vs. estimated ~8.66M nonzero orbit-directions extrapolated from 436,629 in the released 256-mode bundle, on which 5,224 checks cover 5,223 nonzero directions [1.20%] and median 98.05% remainder)",
+      "cpu_enclosure_input_mode": "Core-mode CPU upper bounds evaluated in at least 266-bit Arb (269 bits at 80 decimal digits) from binary64 midpoints of stored enclosures (SVD inputs carry wider interval relative widths, e.g. 9.55e-10 at [0,7] and 7.46e-7 at [1,21]); relative-margin extrema recorded for CPU energies > 1e-20 (contained in [2.03e-13, 6.95e-8] core full, [2.20e-13, 1.20e-8] core 256-mode bundle, and [4.09e-10, 1.87e-5] SVD)",
+      "separate_h100_rerun_disclosure": "5,075-mode audit ran on a separate read-only H100 re-run of frozen dac5057d source differing by <= 8.48e-22 abs (8.4703e-22) on the 256 shared modes (K0 by 3.4e-16 rel); ~4 GB full bundle not distributed; distributed 256-mode bundle re-verifies with 0 violations",
+      "svd_signed_mode_records_checked": 543,
+      "svd_record_rule": "543 signed Fourier-mode records across 512 rows (32 signed modes spanning 10 distinct orbit IDs on A_c row 0 + 1 signed mode by largest GPU energy on each of the other 511 rows), each evaluated at midpoint and one alternating corner (1,086 evaluations)",
+      "svd_Ac_rows_covered": 256,
+      "svd_Wccol_rows_covered": 256,
+      "jacobian_slices_from_scratch": {
+        "L_col_c": 256,
+        "L_ext_c": 256,
+        "L_c_col": 64,
+        "L_c_ext": 64,
+        "L_cc_B": 64
+      },
+      "min_rel_margin_gpu_over_cpu_up": 2.0319440110707814e-13,
+      "max_rel_margin_gpu_over_cpu_up": 6.945493613977423e-08,
+      "total_violations": 0,
+      "bundle256_pass": true,
+      "PASS": true
+    },
+    "F3_real_fine_grid_fold_continuation": {
+      "Re_SN_coarse_Kx3Kz4Ny16": 135.55516201923257,
+      "Re_SN_fine_Kx5Kz6Ny20": 128.54436554306034,
+      "Re_SN_ultrafine_Kx6Kz8Ny24": 127.63395954653197,
+      "numerical_branch_identification": "LOWER_BRANCH",
+      "PASS": true
+    },
+    "immutable_reference_certificates_preserved": {
+      "checked_count": 19,
+      "PASS": true
+    }
+  }
+}

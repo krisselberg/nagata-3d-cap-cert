@@ -1,0 +1,63 @@
+# Computer-Assisted Existence Proof of a 3D Wall-Bounded Plane Couette Equilibrium in Nagata's Symmetry Class
+
+This repository provides the locked proof certificates, exact Shen--Fourier input data, standalone `>= 266`-bit CPU `FLINT/Arb` independent verifiers, unvalidated NumPy/SciPy binary64 multi-grid branch-identification continuation check, table/figure generators, and LaTeX manuscript for:
+
+> **Kristoffer Selberg**, *A Computer-Assisted Existence Proof of a Three-Dimensional Wall-Bounded Plane Couette Equilibrium in Nagata's Symmetry Class* (2026).
+
+Public certificate repository: `https://github.com/krisselberg/nagata-3d-cap-cert` (tag `v1.0.0`, MIT License for certificates, standalone CPU verifiers, and scripts). The GPU certificate-generation engine (`TensorCAP`) is closed-source; the global bounds listed below and in Section 6 of the manuscript as resting on the GPU certificates cannot be re-derived from the open code alone (free compiled academic verification binaries are available from the author upon request).
+
+## Main Theorem Summary
+
+At Reynolds number $\mathrm{Re} = 140$ with exact binary-dyadic horizontal wavenumbers $\alpha = 9/16$ and $\beta = 9/8$ on $\Omega = [0, 32\pi/9) \times (-1, 1) \times [0, 16\pi/9)$ and Nagata's order-four symmetry group $\mathcal{G}$, there exists a unique classical $C^\infty(\overline{\Omega})^3$ perturbation $u^* \in V_{\mathcal{G}}$ (solving the homogeneous-wall perturbation equation $u^*|_{y=\pm 1} = 0$, so the total flow $u_{\mathrm{tot}}^* = y\,\hat{e}_x + u^*$ solves the unforced steady Navier--Stokes equations classically with moving no-slip walls $u_{\mathrm{tot}}^*|_{y=\pm 1} = (\pm 1, 0, 0)^T$) inside $\overline{B}_{V_{\mathcal{G}}}(\bar{u}, r^*)$ with:
+
+| Quantity | Certified Bound (`sm_80` A100 / `sm_90` H100; max `2.1 ppm` on the 6 headline quantities, 4 common sig. figs.) |
+| :--- | :--- |
+| Approximate perturbation $\bar{u}$ | Exact binary-dyadic Shen--Fourier ($3{,}885$ modes; exact $0$ in BC, $\nabla\cdot$, $\Omega_R$, $\mathcal{S}$) |
+| Numerical branch identification (unvalidated NumPy/SciPy binary64) | Numerically identified with lower branch (`EQ1`): $E_{\mathrm{pert}} = 0.05344$, $D = I = 1.67182$, $0.40\%$ rel.\ $V$-dist ($\approx 0.0046076$, about $6{,}360$ inner radii $r^*$ or $445$ outer uniqueness radii $r_+$) to `EQ1` vs.\ $48.49\%$ to `EQ2` at $(6,8,24)$; unvalidated NumPy/SciPy binary64 fold estimates $135.56 \to 128.54 \to 127.63$ (not yet converged; $0.91$ shift between finest two grids) |
+| Nonlinear residual $\|F(\bar{u})\|_{V^*}$ | $\le 2.6512 \times 10^{-9}$ |
+| Coercivity matrix margin $\lambda_{\min}(Q_3)$ | $\ge 0.0484848$ (`sm_80`) / $\ge 0.0484847$ (`sm_90`) ($\|W\|_V \le 6.07390$) |
+| Inverse linearized norm $\|(L^{(0)})^{-1}\|_{V_{\mathcal{G}}^*\to V_{\mathcal{G}}} \le K_0$ | $\le 125.2743$ (`sm_80`) / $\le 125.2745$ (`sm_90`) (certified upper estimate $\|W\|_V / \lambda_0$) |
+| Radii-polynomial constants $(Y_0, Z_1, Z_2)$ | $Y_0 \le 3.3213 \times 10^{-7}$, $Z_1 \le 0.05067$, $Z_2 \le 8.8628 \times 10^4$ ($Z_2 > 0$) |
+| Admissible subinterval $[r_-, r_+]$ | $[3.6209 \times 10^{-7},\, 1.0349 \times 10^{-5}]$ (inward-rounded subinterval where $p < 0$; unique in $V_{\mathcal{G}}$ within $r_+$) |
+| Certified radius $r^*$ | $7.2417 \times 10^{-7}$ ($p(r^*) \le -3.0888 \times 10^{-7} < 0$, $Z_1 + Z_2 r^* \le 0.11485 < 1$) |
+| Non-laminar separation $\|\bar{u}\|_V / r^*$ | $\ge 1.600 \times 10^6$ ($\|u^*\|_V \ge 1.159152$) |
+| Strict 3D two-pair lower bounds | $(\pm 1,0) \ge 0.041992$, $(0,\pm 1) \ge 0.402620$ ($\|\partial_e u^*\|_{L^2_\mu} \ge 0.041991$ $\forall$ horizontal unit $e$; $\|\partial_x u^*\|_{L^2_\mu} \ge 0.092833 > 1.28 \times 10^5\, r^*$) |
+
+## Independent CPU Verification, ISA Inspection, & Trust Boundary
+
+- **PTX/SASS ISA Inspection (`results/sm80_a100_sass.json`, `results/sm90_h100_sass.json`):** Textual PTX/SASS inspection across `45/45` custom device kernels records `0` PTX `fma.*.f64`/`f32`, `sm_80`: `6,363` dir. (`DMUL 2,472/2,373`), `sm_90`: `6,369` dir. (`DMUL 2,475/2,376`), `394` plain ops, `136/136` SASS `DFMA` within opcode proximity windows of `MUFU.RSQ` (`96`) and `MUFU.RCP64H` (`40`), `0` unexplained `DFMA`, `0` `FFMA`, `0` bare `ldexp()`, plus `7/7` live runtime precondition traps (`|x| > 100`, `width > 0.05`, zero-division, non-dyadic `alpha/beta`, `K >= 131,072`, `K*2^100 >= P/2`, `N >= 1,024`) verified on both GPUs.
+- **Standalone at least `266`-bit CPU FLINT/Arb Kernel & Proof Audit (`src/verify_arb_cpu_nagata.py`, zero GPU code):** `0` violations across `99,062` counted kernel entries (including `4/4` subnormal `1e-320` Ozaki-II tests, with `1/4` case `I - AB` checked at `400`-digit/`1,332`-bit precision and `3/4` at `80`-digit precision). Executable mutant breakdown: `40/40` original combined rounding-plus-envelope cases caught, `8/8` original rounding-only batched GEMM cases caught, and `16/16` expanded combined cases caught; the separate rounding-only comparison catches `48/56` across seven direct-interval families (`40/40` expanded direct, the same `8/8` batched GEMM cases overlapping with the original eight, and `0/8` wide-interval Jacobian cases; `16/48` successful direct tests have positive primary input width, and combined Jacobian observes optional interval endpoints). Proof spot-checks verify strict integer-typed sample and lookup IDs, exact population sizes, shapes, and identities with `0` violations across `64` direct-convolution `x`-momentum residuals on the exact fixed producer schedule (`k_x in {0,1,2}`, pre-pressure, zero FFT), `64` from-scratch Arb `L_cc` entries, `128` full-length `I - A_c mid(L_cc)` midpoint dot products, `64` full-length stored-matrix Cholesky dot products, `336,633` continuous 1D Stokes quadratic-form entries (`16` nonmean orbits + `Q_00`), independent `>= 266`-bit Arb reconstruction of the symmetric strain tensor `S(U_0)` at all `16` archived tightest strain node IDs (`96/96` components enclosed by archived GPU intervals) plus `3x3` Sylvester PD (with shared `S_grid_cert` bound across NPZ and JSON), collar-budget nonnegativity/additivity, nonnegative imported norm domains, independent `C_4^2` and strict-3D two-pair `(+-1,0)/(0,+-1)` Arb evaluation, strict positivity and interval-endpoint ordering of `arb_precert_constants.json` (25 positive quantities and 5 ordered interval pairs; whose constants `eps_dL`, `eps_S_lip`, `||u_bar||_V`, `||d_x u_bar||_L2` are independently computed by the optional pre-certification script `src/prep_exact_nagata_arb.py`, not run by default in `reproduce.sh --cpu-only`), and the full scalar theorem chain.
+- **Standalone at least `266`-bit CPU FLINT/Arb Far-Tail Audit (`src/verify_far_tail_arb_independent.py`, zero GPU code):** `0` violations across the 1-mode `(1,0)` Parseval normalization regression (`1/2 + 1/2 - 1 = 0`), strict certainly-$\le$ captured-energy checks (`cap_sq_lb`) on all `5,075` core modes (`23,913,400` entries), sampled complementary-energy upper-bound checks on `~10` orbits/mode (`103,704` sampled checks vs. an estimated `~8.66 million` positive raw pre-Bessel orbit-directions extrapolated from `436,629` in the distributed `256`-mode bundle, on which `5,224` checks cover `5,223` positive raw pre-Bessel directions [1.20%] and a median `98.05%` of each mode's combined remainder mass), `704` from-scratch Arb Jacobian slice entries, independent CPU `delta_bessel_V = 5.407e-22 <= 5.478e-22`, never-skipped remainder checks, and two-point checks (`1,086` evaluations) on `543` signed Fourier-mode SVD records across `512` rows (`kpid == 38*|kx| + |kz|`, valid matrix labels `{0, 1}`, and exact per-row multiplicities `32` on `A_c` row `0` + `1` on each other row gated on every record; real `g_x` relative widths e.g. `9.55e-10` at `[0,7]` and `7.46e-7` at `[1,21]`). Relative-margin extrema are recorded for CPU energies `> 1e-20` (`[2.03e-13, 6.95e-8]` core full, `[2.20e-13, 1.20e-8]` core release bundle, `[4.09e-10, 1.87e-5]` SVD).
+- **Provenance & Trust Boundary:** The `5,075`-mode far-tail audit ran on a separate read-only H100 re-run differing from the certified H100 run by at most `8.48e-22` absolute on the `256` shared modes (historical `K_0` comparison `3.4e-16` relative; raw operands of that historical ratio are not archived); that `~4 GB` full bundle is not distributed, whereas the distributed `256`-mode bundle re-verifies in a fresh clone with `0` violations. The archived A100 console log records a `476.3s` run (vs. `480.6s` in the locked A100 certificate); raw H100 logs, compiled GPU binaries, and raw disassembly dumps are not distributed. Dual-architecture `sm_80` (A100, `480.6s`) and `sm_90` (H100, `340.2s`) certificates agree within `2.1 ppm` across the six headline quantities (`4` common rounded significant digits; intermediate shell norms agree within `5.0 ppm`, raw stored-matrix Cholesky residual `<= 5.114e-12` on both GPUs). Global 3D residual FFT, all `2,113,536` strain checks, unsampled far-tail orbits, and full dense Jacobian/spectral-norm products rely on the locked dual-GPU certificates (and the captured-energy and SVD far-tail checks consume exported Jacobian intervals and supplied coefficient boxes).
+
+## Release Assets (`v1.0.0`)
+
+- **Tracked in git:** Standalone CPU verifiers (`src/`), table/figure/manifest scripts (`scripts/`), verification specification (`configs/verification_spec.json`), `data/nagata_Re140_final.npz` and coarse continuation seeds, all locked certificate/audit JSONs (`results/*.json`, `results/manifest_sha256.json`), `reproduce.sh`, and the LaTeX manuscript/tables/figures (`paper/`).
+- **Binary certificate assets** (SHA-256 locked in `results/manifest_sha256.json`; distributed as GitHub Release `v1.0.0` assets and loaded via `--assets-dir` or the release URL):
+  - *CPU-regenerable via `src/prep_exact_nagata_arb.py`:* `nagata_Re140_exact_shen.npz`, `arb_exact_tables_and_modes.npz`
+  - *Locked GPU certificate/audit archives:* `sm80_a100_arb_spotcheck.npz`, `sm80_a100_g1_b2.npz`, `sm80_a100_gpu.log`, `sm90_h100_arb_spotcheck.npz`, `sm90_h100_g1_b2.npz`, `sm90_h100_far_tail_bundle.npz`, `sm90_h100_svd256_bundle.npz`, plus reference archives (`arb_spotcheck_unified.npz`, `g1_arb_test_unified.npz`, `gpu_run.log`).
+
+## Dependencies
+
+- **Python (`>= 3.10`):** `numpy`, `scipy` (for optional `src/verify_nagata_branch_id.py` numerical fold continuation), `python-flint` (`FLINT/Arb` at least `266`-bit CPU verifiers), and `matplotlib` (table/figure regeneration).
+- **LaTeX:** `pdflatex` + `bibtex` (standard TeX Live installation).
+
+## Reproduction Pipeline
+
+`reproduce.sh --cpu-only` runs the three standalone CPU verification stages writing to `.gitignore`'d `results/rerun/` and compares each output against its locked `results/*.json` reference using `scripts/diff_rerun_vs_locked.py --exact` (requiring strict numeric type equality and bit-exact binary64 equality including signed zero on all non-metadata fields, ignoring only timing/worker/host metadata while recursively rejecting any non-finite value including nested entries in ignored metadata), leaving a fresh clone `git status` 100% clean. Note that invoking `src/prep_exact_nagata_arb.py` directly is an optional deterministic regeneration step (not run by default in `reproduce.sh --cpu-only`) that writes regenerated NPZ archives and its timing-bearing `arb_precert_constants.json` under `results/`, and `src/verify_nagata_branch_id.py` is an optional unvalidated NumPy/SciPy binary64 continuation script without a locked comparator. You can also run `python3 scripts/verify_paper_numbers.py --self-test-mutants --assets-dir /path/to/v1.0.0/assets` directly before staging binary assets into `results/`:
+
+```bash
+# Verify from a fresh git clone using v1.0.0 release assets (or local cache via --assets-dir;
+# set PYTHON_ARB=/path/to/python if python-flint is installed in a separate virtual environment):
+PYTHON_ARB=/path/to/python ./reproduce.sh --cpu-only --assets-dir /path/to/v1.0.0/assets
+
+# Optional: run publication-number & manifest-completeness audit before staging assets:
+python3 scripts/verify_paper_numbers.py --self-test-mutants --assets-dir /path/to/v1.0.0/assets
+
+# Optional: independently re-run unvalidated NumPy/SciPy binary64 3-grid branch identification (requires scipy):
+python3 src/verify_nagata_branch_id.py --out results/rerun/branch_id_multigrid.json
+```
+
+## License
+
+Certificates, standalone CPU verifiers, scripts, and manuscript sources are released under the MIT License (`LICENSE`). The GPU certificate-generation engine (`TensorCAP`) is closed-source (free compiled academic verification binaries available on request).

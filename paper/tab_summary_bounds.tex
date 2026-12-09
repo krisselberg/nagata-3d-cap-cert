@@ -1,0 +1,35 @@
+\begin{table}[t]
+\centering
+\caption{Certified enclosure constants for the three-dimensional wall-bounded plane Couette equilibrium in $\VG$ at $\mathrm{Re} = 140$, $\alpha = 9/16$, and $\beta = 9/8$ (numerically identified with Nagata's lower branch \textsc{eq1}). Primary bounds are from NVIDIA \texttt{sm\_80} A100; NVIDIA \texttt{sm\_90} H100 agrees within $2.1\,\mathrm{ppm}$ across the six headline quantities ($K_0, Y_0, Z_1, Z_2, r^*, p(r^*)$; four common rounded significant digits; noted explicitly where the last displayed digit differs). Every upper ($\le$) and lower ($\ge$) bound is outwardly rounded at the displayed digit; theorem assembly and spot-checked proof components are verified in at least $266$-bit CPU FLINT/Arb ball arithmetic.}
+\label{tab:summary_bounds}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{3.9cm}p{2.8cm}p{3.3cm}p{5.5cm}@{}}
+\toprule
+Quantity & Symbol & Certified Bound & Role in Proof \\
+\midrule
+Nonlinear residual & $\|F(\bar{u})\|_{V^*}$ & $\le 2.6512 \times 10^{-9}$ & Defect $Y_0 = K_0 \|F(\bar{u})\|_{V^*}$ \\
+Base strain bound ($U_0$) & $S_{\max}(U_0)$ & $\le 1.408667$ & $S_{\mathrm{grid}} + \varepsilon_{S,\mathrm{lip}}$ ($0$ Sylvester fails) \\
+Collar Stokes coercivity & $\alpha_{\mathrm{col}}$ & $\ge 0.356038$ & $1 - \mathrm{Re}\, S_{\max} / R_c^2$ ($R_c = 17.5$) \\
+Tail Stokes coercivity & $\alpha_\infty$ & $\ge 0.684458$ & $1 - \mathrm{Re}\, S_{\max} / R_N^2$ ($R_N = 25.0$) \\
+Collar Cholesky coercivity & $\mu_{\mathrm{col}}$ & $\ge 0.252322$ & $Q_3$ diagonal entry $q_{22}$ \\
+Coercivity matrix margin & $\lambda_{\min}(Q_3)$ & $\ge 0.0484848$ & $Q_3 - \lambda_0 I_3 \succ 0$ (\texttt{sm\_90}: $\ge 0.0484847$) \\
+Symmetrizer operator norm & $\|W\|_V$ & $\le 6.07390$ & Exact $2\times 2$ block norm ($\tau\|A_c\|_2, \|W_{c,\mathrm{col}}\|_2, 1$) \\
+Inverse operator bound & $\|(L^{(0)})^{-1}\|_{\VG^*\to \VG} \le K_0$ & $\le 125.2743$ & Certified upper estimate $\|W\|_V / \lambda_0$ (\texttt{sm\_90}: $\le 125.2745$) \\
+Base truncation defect & $\varepsilon_{\Delta L}$ & $\le 4.0440 \times 10^{-4}$ & $\|DF(\bar{u}) - L^{(0)}\|_{V\to V^*}$ ($\ge 266$-bit Arb) \\
+Vector Sobolev constant & $C_4^2$ & $\le 2.526669$ & $\|u\|_{L^4_\mu}^2 \le C_4^2 \|u\|_V^2$ ($4{,}096$ intervals) \\
+\midrule
+Radii-polynomial defect & $Y_0$ & $\le 3.3213 \times 10^{-7}$ & $Y_0 = K_0 \|F(\bar{u})\|_{V^*}$ \\
+Linear contraction bound & $Z_1$ & $\le 0.05067$ & $Z_1 = K_0 \varepsilon_{\Delta L} < 1$ \\
+Quadratic bound & $Z_2$ & $\le 8.8628 \times 10^{4}$ & $Z_2 = 2\,\mathrm{Re}\, C_4^2 K_0 > 0$ \\
+Discriminant & $\Delta$ & $\ge 0.78350$ & $(1 - Z_1)^2 - 4 Y_0 Z_2 > 0$ \\
+Admissible subinterval & $[r_-, r_+]$ & $[3.6209 \times 10^{-7},\; 1.0349 \times 10^{-5}]$ & Inward-rounded subinterval ($p < 0$) \\
+Certified radius & $r^*$ & $7.2417 \times 10^{-7}$ & $p(r^*) \le -3.0888 \times 10^{-7} < 0$ \\
+Contraction factor & $Z_1 + Z_2 r^*$ & $\le 0.11485$ & Strict Banach contraction in $\VG$ ($< 1$) \\
+\midrule
+Non-laminar separation & $\|\bar{u}\|_V / r^*$ & $\ge 1.600 \times 10^{6}$ & $\|\bar{u}\|_V \ge 1.159153$ \\
+Strict 3D two-pair norms & $(\pm 1,0)$ / $(0,\pm 1)$ & $\ge 0.041992$ / $0.402620$ & $\|\partial_e u^*\|_{L^2_\mu} \ge 0.041991$ $\forall$ unit $e \in \R^2$ \\
+$x$-independent separation & $\|\partial_x \bar{u}\|_{L^2_\mu} / r^*$ & $\ge 1.281 \times 10^{5}$ & $\|\partial_x \bar{u}\|_{L^2_\mu} \ge 0.092834$ \\
+\bottomrule
+\end{tabular}
+\end{table}
