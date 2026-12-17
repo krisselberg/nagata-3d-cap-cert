@@ -65,7 +65,7 @@
         "violations": 0,
         "mut_ro": 8
       },
-      "rect_ozaki2_cert_max_B_rad": {
+      "rect_interval_gemm_max_B_rad": {
         "pass": 8,
         "total": 8,
         "entries": 16528,

@@ -2,7 +2,10 @@
   "project_id": "nagata-3d-cap-cert",
   "title": "A Computer-Assisted Existence Proof of a Three-Dimensional Wall-Bounded Plane Couette Equilibrium in Nagata's Symmetry Class",
   "author": "Kristoffer Selberg",
-  "release_tag": "v1.0.0",
+  "release_tag": "v2.0.0",
+  "hal_preprint_id": "hal-05902713",
+  "hal_revision": "v2 (Open-CPU Cold From-Source Primary Proof)",
+  "settled_radius_r_star": 2.4e-06,
   "pde_specification": {
     "domain": "[0, 2*pi/alpha] x [-1, 1] x [0, 2*pi/beta]",
     "alpha_exact": "9/16",
@@ -28,6 +31,22 @@
     "subnormal_safe_ldexp": true
   },
   "verification_gates": {
+    "open_cpu_cold_v2": {
+      "primary_proof": true,
+      "cold_from_source": true,
+      "zero_closed_binaries": true,
+      "zero_gpu_hints": true,
+      "zero_python_asserts": true,
+      "python_optimize_level_tested": 2,
+      "objdump_unguarded_fma_eq": 0,
+      "fma_positive_control_caught": true,
+      "ivt_verified_os_modes_eq": 19265,
+      "settled_r_star": 2.4e-06,
+      "p_hi_rstar_lt": 0.0,
+      "Z1_plus_Z2_rstar_hi_lt": 1.0,
+      "output_json": "results/cold_replay_v2/nagata_Re140_open_cpu_cold_v2_cert.json",
+      "core_audit_json": "results/cold_replay_v2/g0_core_audit_x86_64_v2.json"
+    },
     "hardware_soundness_and_subnormal": {
       "sass_non_div_sqrt_DFMA_eq": 0,
       "sass_unexplained_DFMA_eq": 0,
@@ -35,17 +54,17 @@
       "sass_bare_ldexp_eq": 0,
       "sass_directed_rounding_RP_RM_gt": 0,
       "arb266_clean_violations_eq": 0,
-      "arb266_subnormal_ozaki2_tests_min": 4,
-      "arb266_subnormal_ozaki2_violations_eq": 0,
+      "arb266_subnormal_gemm_tests_min": 4,
+      "arb266_subnormal_gemm_violations_eq": 0,
       "arb266_mutant_catch_rate_eq": 1.0,
       "expanded_kernel_rng_seed": 202612083,
       "required_runtime_precondition_traps": [
-        "iv_sincos_abs_x_gt_100",
-        "iv_sincos_width_gt_0p05",
+        "trig_range_gt_100",
+        "trig_width_gt_0p05",
         "iv_div_nz_zero_in_b",
         "non_dyadic_alpha_or_beta",
-        "ozaki2_K_ge_131072",
-        "ozaki2_K_times_2p100_ge_Phalf",
+        "gemm_inner_dim_cap",
+        "gemm_crt_modulus_cap",
         "check_pow2_N_ge_1024_rejected"
       ]
     },

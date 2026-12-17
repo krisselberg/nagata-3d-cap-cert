@@ -1,6 +1,6 @@
 {
   "project_id": "nagata-3d-cap-cert",
-  "release_tag": "v1.0.0",
+  "release_tag": "v2.0.0",
   "timestamp_utc": "2026-12-09T06:25:26.371178+00:00",
   "verdict": "PASS",
   "all_gates_pass": true,

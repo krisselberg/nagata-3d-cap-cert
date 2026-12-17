@@ -1,0 +1,70 @@
+{
+  "gate": "G0_core_soundness_and_mutants",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "machine": "x86_64",
+  "arb_prec_bits_std": 269,
+  "librump_blas_cap_so_sha256": "88df524f69023a411480d2a961216bd57a1d0f3df13373ae00c717a13286e54d",
+  "src_sha256": {
+    "Makefile": "98a3047a4082d9cbc6571b4495defcf9a0d4dc07378506b250429885cbe5f3f2",
+    "src/rump_blas_cap.c": "fe787d5f6aa8f7bde248d80bc101e0c47194b23c3a699f53cbf3da93b4e29b02",
+    "src/rump_blas_cap.h": "4b345887cb6633fa965af628b35b3e9770e4e3537b6daa293db395183d8d65c6",
+    "src/rump_blas_py.py": "8e7c6b06c7ed3a61bbda124ec275134506f717504ef129bc041d1ec1d083f458",
+    "src/audit_core_g0.py": "ed334bf892d0dfba3bbaf4bb35610a7abe94dfd2ac0df2bc65f178992d83ba22"
+  },
+  "objdump_unguarded_fma": 0,
+  "objdump_decoded_insns": 15775,
+  "fma_positive_control_hits": 1,
+  "fma_positive_control_caught": true,
+  "fma_hits_sample": [],
+  "fma_pos_ctrl_sample": [
+    "e634:\tc4 e2 e9 99 c1       \tvfmadd132sd %xmm1,%xmm2,%xmm0"
+  ],
+  "dgemm_and_subnormal": {
+    "cases": 10,
+    "entries": 4096,
+    "clean_viols": 0,
+    "subnormal_1e320_viols": 0,
+    "env_mutants_caught": 10,
+    "env_mutants_total": 10
+  },
+  "cholesky_and_spec": {
+    "clean_viols": 0,
+    "neg_ctrl_caught": 4,
+    "neg_ctrl_total": 4,
+    "nonsym_rejected": true
+  },
+  "sylvester_3x3": {
+    "pd_fails": 0,
+    "indef_caught": 128,
+    "indef_total": 128,
+    "ro_1ulp_exact_singular_clean_rejected": true,
+    "ro_1ulp_mutant_caught": true
+  },
+  "fft_conv_quad": {
+    "entries": 512,
+    "clean_viols": 0,
+    "ro_mutants_caught": 12,
+    "ro_mutants_total": 12,
+    "env_mutants_caught": 12,
+    "env_mutants_total": 12
+  },
+  "channel_fartail_helpers": {
+    "clean_viols": 0,
+    "ro_mutants_caught": 3,
+    "ro_mutants_total": 3,
+    "env_mutants_caught": 3,
+    "env_mutants_total": 3
+  },
+  "assembly_capture_svd_helpers": {
+    "clean_viols": 0,
+    "fraction_counterexample_add_enclosed": true,
+    "fraction_counterexample_sub_enclosed": true,
+    "ro_mutants_caught": 5,
+    "ro_mutants_total": 5,
+    "quad_ovf_rejected": true,
+    "svd_nan_rejected": true,
+    "ft_nan_and_neg_rejected": true
+  },
+  "elapsed_s": 3.6895404180004334,
+  "G0_PASS": true
+}

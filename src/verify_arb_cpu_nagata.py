@@ -7,8 +7,8 @@ Independently verifies every gate of configs/verification_spec.json:
   1. Gate G1 (Hardware & Kernel Soundness — Including Explicit Subnormal Stress Tests):
      - SASS audit (0 non-div/sqrt DFMA, 0 FFMA, 0 bare ldexp(), RP/RM > 0)
      - 12 3D Fourier-Chebyshev Conv3D (exact algebraic Cheb product, ZERO FFT, 12/12 mutants)
-     - 12 Tiled Ozaki-II GEMMs (64x64, INCLUDING 4 explicit subnormal 1e-320 tests, 12/12 mutants)
-     -  8 Hardware iv_sincos & iv_exp_neg tests (1,024 pts incl. subnormal exp(-780), 8/8 mutants)
+     - 12 Tiled CRT interval GEMM GEMMs (64x64, INCLUDING 4 explicit subnormal 1e-320 tests, 12/12 mutants)
+     -  8 Hardware interval_trig & iv_exp_neg tests (1,024 pts incl. subnormal exp(-780), 8/8 mutants)
      -  8 3D Nagata Interval Jacobian blocks (12x12, 8/8 mutants)
      -  8 Batched Interval GEMMs (32x32, 8/8 mutants)
      -  6 3x3 Sylvester Strain PD kernel tests (3 PD + 3 indefinite negative controls)
@@ -30,9 +30,11 @@ Independently verifies every gate of configs/verification_spec.json:
        ||W||_V, K0, Y0, Z1, Z2, disc > 0, r*, arb_p(r*) < 0, arb(Z1 + Z2*r*) < 1, non-laminar & strictly-3D margins!
 """
 import argparse
+from fractions import Fraction
 import json
 import math
 import os
+import sys
 import time
 import numpy as np
 from flint import arb, acb, arb_mat, acb_mat, ctx
@@ -45,20 +47,559 @@ def _require(cond, msg="Verification check failed"):
         raise RuntimeError(msg)
 
 
+def _is_strict_int(val):
+    return isinstance(val, int) and not isinstance(val, bool)
+
+
+def _require_strict_int(val, name):
+    if not _is_strict_int(val):
+        raise ValueError(f"Integer parameter '{name}' must be a strict int (got {val!r}, type={type(val).__name__})")
+    return val
+
+
+def _require_exact_int_param(val, name):
+    if isinstance(val, np.ndarray) and val.ndim == 0:
+        val = val.item()
+    if isinstance(val, (bool, np.bool_)) or not isinstance(val, (int, float, np.integer, np.floating)):
+        raise ValueError(f"Parameter '{name}' must be an exact integer number (got {val!r}, type={type(val).__name__})")
+    if isinstance(val, (float, np.floating)):
+        vf = float(val)
+        if (not math.isfinite(vf)) or (not vf.is_integer()):
+            raise ValueError(f"Parameter '{name}' must be an exact integer with zero fractional part (got {val!r})")
+        return int(vf)
+    return int(val)
+
+
+def _require_exact_frac_param(val, expected_frac, name):
+    if isinstance(val, np.ndarray) and val.ndim == 0:
+        val = val.item()
+    if isinstance(val, (bool, np.bool_)) or not isinstance(val, (int, float, np.integer, np.floating)):
+        raise ValueError(f"Parameter '{name}' must be a finite number (got {val!r}, type={type(val).__name__})")
+    vf = float(val)
+    if (not math.isfinite(vf)) or (Fraction.from_float(vf) != expected_frac):
+        raise ValueError(f"Parameter '{name}'={val!r} != exact {expected_frac}!")
+    return expected_frac
+
+
+EXPECTED_B4_TRAPS = {
+    "trig_range_gt_100": -101,
+    "trig_width_gt_0p05": -101,
+    "iv_div_nz_zero_in_b": -102,
+    "non_dyadic_alpha_or_beta": -11,
+    "gemm_inner_dim_cap": -12,
+    "gemm_crt_modulus_cap": -13,
+    "check_pow2_N_ge_1024_rejected": -14,
+}
+
+
+def validate_nagata_sass_record(sass, expected_arch=None, require_full_45=True):
+    """
+    Strictly validate aggregate SASS metadata in sm80_a100_sass.json /
+    sm90_h100_sass.json (and legacy sass_audit_unified.json) for v2.0.0.
+    Per-kernel mangled symbol tables are omitted in v2.0.0 (the primary v2 proof
+    is 100% Open-CPU cold from-source).
+    Returns (ok: bool, reasons: list[str]).
+    """
+    reasons = []
+    if not isinstance(sass, dict):
+        return False, ["SASS record is not a JSON object"]
+    if expected_arch is not None and sass.get("arch") != expected_arch:
+        reasons.append(f"arch={sass.get('arch')!r} != expected {expected_arch!r}")
+    for bflag in ("directed_rounding_verified", "fmad_disabled_verified", "subnormal_safe_ldexp_verified"):
+        if sass.get(bflag) is not True:
+            reasons.append(f"{bflag}={sass.get(bflag)!r} is not True")
+    for zkey in ("non_div_sqrt_kernels_DFMA_count", "all_kernels_FFMA_count", "bare_ldexp_call_count"):
+        v = sass.get(zkey)
+        if not (_is_strict_int(v) and v == 0):
+            reasons.append(f"{zkey}={v!r} != strict int 0")
+    for opt_zkey in ("unexplained_DFMA_count", "dfma_outside_mufu_window_count"):
+        if opt_zkey in sass:
+            v = sass.get(opt_zkey)
+            if not (_is_strict_int(v) and v == 0):
+                reasons.append(f"{opt_zkey}={v!r} != strict int 0")
+    for pkey in ("DADD_RP_count", "DADD_RM_count", "DMUL_RP_count", "DMUL_RM_count"):
+        v = sass.get(pkey)
+        if not (_is_strict_int(v) and v > 0):
+            reasons.append(f"{pkey}={v!r} must be strict int > 0")
+    if "per_kernel_sass" in sass or "kernels_with_DFMA_explicit" in sass:
+        reasons.append("Per-kernel mangled SASS symbol table must be omitted in v2.0.0 aggregate metadata")
+
+    if require_full_45:
+        if not (_is_strict_int(sass.get("total_kernels_audited")) and sass["total_kernels_audited"] == 45):
+            reasons.append(f"total_kernels_audited={sass.get('total_kernels_audited')!r} != 45")
+        if sass.get("excluded_kernels") != []:
+            reasons.append(f"excluded_kernels={sass.get('excluded_kernels')!r} != []")
+        if sass.get("unexplained_dfma_details") != []:
+            reasons.append(f"unexplained_dfma_details={sass.get('unexplained_dfma_details')!r} != []")
+        for zkey in ("ptx_fma_f64_count", "ptx_fma_f32_count", "dfma_outside_mufu_window_count", "unexplained_DFMA_count"):
+            v = sass.get(zkey)
+            if not (_is_strict_int(v) and v == 0):
+                reasons.append(f"{zkey}={v!r} != strict int 0")
+        for agg_k in ("DADD_RN_count", "DMUL_RN_count", "total_DFMA_all_kernels"):
+            v = sass.get(agg_k)
+            if not (_is_strict_int(v) and v >= 0):
+                reasons.append(f"{agg_k}={v!r} must be strict int >= 0")
+
+        dfma_tot = sass.get("total_DFMA_all_kernels")
+        dfma_rsq = sass.get("dfma_in_dsqrt_ru_mufu_rsq")
+        dfma_rcp = sass.get("dfma_in_ddiv_r_mufu_rcp64h")
+        dfma_win = sass.get("dfma_inside_mufu_rcp_rsq_window")
+        if not all(_is_strict_int(v) and v >= 0 for v in (dfma_tot, dfma_rsq, dfma_rcp, dfma_win)):
+            reasons.append("DFMA window breakdown counts must be strict nonneg ints")
+        elif dfma_rsq + dfma_rcp != dfma_win or dfma_win != dfma_tot:
+            reasons.append(f"Incomplete DFMA partition: total={dfma_tot}, window={dfma_win}, rsq={dfma_rsq}, rcp={dfma_rcp}")
+        if not (_is_strict_int(sass.get("kernels_zero_DFMA_count")) and sass["kernels_zero_DFMA_count"] == 31):
+            reasons.append(f"kernels_zero_DFMA_count={sass.get('kernels_zero_DFMA_count')!r} != 31")
+
+    return (len(reasons) == 0), reasons
+
+
+def validate_nagata_cert_pde_and_spec(cert, spec, tab_counts=None, expected_arch=None, sass_doc=None, require_b4_traps=True):
+    """
+    Strictly bind cert['pde'], top-level soundness flags, individual b4_precondition_traps,
+    and cert['sass_audit'] (incl. excluded_kernels) to configs/verification_spec.json,
+    fixed release constants, mode table counts, and the reconciled SASS audit JSON.
+    Returns validated dict of exact parameters {alpha, beta, Re, R_c, R_N, R_ext, n_c, n_col, d0, n_ext}.
+    """
+    if not isinstance(cert, dict) or not isinstance(spec, dict):
+        raise ValueError("Certificate and verification_spec must be JSON objects")
+    pde = cert.get("pde")
+    if not isinstance(pde, dict):
+        raise ValueError("Certificate missing mandatory 'pde' object")
+    sp_pde = spec.get("pde_specification", {})
+    sp_cp = spec.get("certification_parameters", {})
+    sp_sh = sp_cp.get("stokes_shells", {})
+    sp_u0 = sp_cp.get("u0_base_support", {})
+
+    # Enforce mandatory top-level zero-padding & subnormal-safe flags on BOTH cert and spec!
+    for flag_k in ("zero_fp64_padding", "zero_heuristic_pads", "subnormal_safe_ldexp"):
+        if cert.get(flag_k) is not True:
+            raise ValueError(f"cert.{flag_k}={cert.get(flag_k)!r} must be True!")
+        if sp_cp.get(flag_k) is not True:
+            raise ValueError(f"verification_spec.certification_parameters.{flag_k}={sp_cp.get(flag_k)!r} must be True!")
+
+    alpha_str = sp_pde.get("alpha_exact")
+    beta_str = sp_pde.get("beta_exact")
+    re_str = sp_pde.get("Re_exact")
+    if alpha_str != "9/16" or beta_str != "9/8" or re_str != "140":
+        raise ValueError(f"Unexpected verification_spec PDE constants: alpha={alpha_str!r}, beta={beta_str!r}, Re={re_str!r}")
+    alpha_frac = Fraction(alpha_str)
+    beta_frac = Fraction(beta_str)
+    re_expected = int(re_str)
+
+    if pde.get("alpha_exact") != alpha_str:
+        raise ValueError(f"cert.pde.alpha_exact={pde.get('alpha_exact')!r} != {alpha_str!r}")
+    if pde.get("beta_exact") != beta_str:
+        raise ValueError(f"cert.pde.beta_exact={pde.get('beta_exact')!r} != {beta_str!r}")
+    if pde.get("Re_exact") != re_str:
+        raise ValueError(f"cert.pde.Re_exact={pde.get('Re_exact')!r} != {re_str!r}")
+
+    _require_exact_frac_param(pde.get("alpha"), alpha_frac, "cert.pde.alpha")
+    _require_exact_frac_param(pde.get("beta"), beta_frac, "cert.pde.beta")
+    re_val = _require_exact_int_param(pde.get("Re"), "cert.pde.Re")
+    if re_val != re_expected:
+        raise ValueError(f"cert.pde.Re={re_val} != expected {re_expected}!")
+
+    _require_exact_frac_param(sp_sh.get("R_c"), Fraction(35, 2), "spec.R_c")
+    rc_frac = Fraction(35, 2)
+    rn_expected = _require_exact_int_param(sp_sh.get("R_N"), "spec.R_N")
+    rext_expected = _require_exact_int_param(sp_sh.get("R_ext"), "spec.R_ext")
+    if rn_expected != 25 or rext_expected != 34:
+        raise ValueError(f"Unexpected spec stokes_shells: R_c={rc_frac}, R_N={rn_expected}, R_ext={rext_expected}")
+
+    _require_exact_frac_param(pde.get("R_c"), rc_frac, "cert.pde.R_c")
+    rn_val = _require_exact_int_param(pde.get("R_N"), "cert.pde.R_N")
+    rext_val = _require_exact_int_param(pde.get("R_ext"), "cert.pde.R_ext")
+    if rn_val != rn_expected:
+        raise ValueError(f"cert.pde.R_N={rn_val} != expected {rn_expected}!")
+    if rext_val != rext_expected:
+        raise ValueError(f"cert.pde.R_ext={rext_val} != expected {rext_expected}!")
+
+    # Strict Python int (no float truncation like n_c=5075.75, no bool!)
+    n_c = _require_strict_int(pde.get("n_c"), "cert.pde.n_c")
+    n_col = _require_strict_int(pde.get("n_col"), "cert.pde.n_col")
+    d0 = _require_strict_int(pde.get("d0"), "cert.pde.d0")
+    n_ext = _require_strict_int(pde.get("n_ext"), "cert.pde.n_ext")
+    if (n_c, n_col, d0, n_ext) != (5075, 10211, 15286, 23975):
+        raise ValueError(f"cert.pde mode counts {(n_c, n_col, d0, n_ext)} != (5075, 10211, 15286, 23975)!")
+    if tab_counts is not None:
+        if n_c != tab_counts["n_c"] or n_col != tab_counts["n_col"] or n_ext != tab_counts["n_ext"]:
+            raise ValueError(f"cert.pde mode counts {(n_c, n_col, n_ext)} != table counts {tab_counts}!")
+
+    # Pin fixed release dimensions against BOTH verification_spec AND fixed release constants (rejects K_svd=0 in both!)
+    fixed_dims = (
+        ("Kx_b", sp_u0.get("Kx_b"), 20),
+        ("Kz_b", sp_u0.get("Kz_b"), 20),
+        ("Ny_b", sp_u0.get("Ny_b"), 40),
+        ("Ny_q", sp_cp.get("jacobian_quadrature_Nq"), 192),
+        ("M_stokes", sp_cp.get("far_tail_stokes_M"), 100),
+        ("N_cc_stokes", sp_cp.get("far_tail_stokes_Ncc"), 104),
+        ("K_svd", sp_cp.get("svd_lowrank_K"), 256),
+    )
+    for pde_k, spec_v_raw, fixed_v in fixed_dims:
+        spec_v = _require_strict_int(spec_v_raw, f"spec.{pde_k}")
+        if spec_v != fixed_v:
+            raise ValueError(f"verification_spec.{pde_k}={spec_v} != fixed release constant {fixed_v}!")
+        got_v = _require_strict_int(pde.get(pde_k), f"cert.pde.{pde_k}")
+        if got_v != fixed_v:
+            raise ValueError(f"cert.pde.{pde_k}={got_v} != expected {fixed_v}!")
+
+    if expected_arch is not None:
+        cert_arch = cert.get("gpu", {}).get("arch") if isinstance(cert.get("gpu"), dict) else None
+        if cert_arch != expected_arch:
+            raise ValueError(f"cert.gpu.arch={cert_arch!r} != expected {expected_arch!r}!")
+
+    # Validate individual runtime precondition traps (rejects empty traps map even when all_passed=True!)
+    req_spec_traps = spec.get("verification_gates", {}).get("hardware_soundness_and_subnormal", {}).get("required_runtime_precondition_traps")
+    if not isinstance(req_spec_traps, list) or set(req_spec_traps) != set(EXPECTED_B4_TRAPS.keys()):
+        raise ValueError(f"verification_spec required_runtime_precondition_traps mismatch: {req_spec_traps!r}")
+    if require_b4_traps or ("b4_precondition_traps" in cert):
+        b4 = cert.get("b4_precondition_traps")
+        if not isinstance(b4, dict) or b4.get("all_passed") is not True:
+            raise ValueError("cert.b4_precondition_traps missing or all_passed != True!")
+        traps = b4.get("traps")
+        if not isinstance(traps, dict) or set(traps.keys()) != set(EXPECTED_B4_TRAPS.keys()):
+            raise ValueError(
+                f"cert.b4_precondition_traps.traps keys {sorted(traps.keys()) if isinstance(traps, dict) else traps!r} "
+                f"!= required 7 traps {sorted(EXPECTED_B4_TRAPS.keys())}!"
+            )
+        for tname, exp_rc in EXPECTED_B4_TRAPS.items():
+            trec = traps.get(tname)
+            if not isinstance(trec, dict) or trec.get("pass") is not True:
+                raise ValueError(f"b4_precondition_traps.traps[{tname!r}] missing or pass != True!")
+            if not (_is_strict_int(trec.get("expected")) and trec["expected"] == exp_rc):
+                raise ValueError(f"b4_precondition_traps.traps[{tname!r}].expected={trec.get('expected')!r} != {exp_rc}!")
+            if tname == "non_dyadic_alpha_or_beta":
+                if not (_is_strict_int(trec.get("rc_alpha")) and trec["rc_alpha"] == exp_rc and _is_strict_int(trec.get("rc_beta")) and trec["rc_beta"] == exp_rc):
+                    raise ValueError(f"b4_precondition_traps.traps[{tname!r}] rc_alpha/rc_beta != {exp_rc}!")
+            else:
+                if not (_is_strict_int(trec.get("rc")) and trec["rc"] == exp_rc):
+                    raise ValueError(f"b4_precondition_traps.traps[{tname!r}].rc={trec.get('rc')!r} != {exp_rc}!")
+
+    if sass_doc is not None:
+        cs = cert.get("sass_audit", {})
+        if not isinstance(cs, dict) or cs.get("verified") is not True:
+            raise ValueError("cert.sass_audit missing or verified != True")
+        if "excluded_kernels" in cs or "excluded_kernels" in sass_doc:
+            if cs.get("excluded_kernels") != [] or cs.get("excluded_kernels") != sass_doc.get("excluded_kernels"):
+                raise ValueError(
+                    f"cert.sass_audit.excluded_kernels={cs.get('excluded_kernels')!r} must be [] and match sass.excluded_kernels!"
+                )
+        for cs_k, s_k in (
+            ("DADD_RP", "DADD_RP_count"),
+            ("DADD_RM", "DADD_RM_count"),
+            ("DMUL_RP", "DMUL_RP_count"),
+            ("DMUL_RM", "DMUL_RM_count"),
+            ("non_div_sqrt_DFMA", "non_div_sqrt_kernels_DFMA_count"),
+            ("all_FFMA", "all_kernels_FFMA_count"),
+            ("bare_ldexp_calls", "bare_ldexp_call_count"),
+        ):
+            if not (_is_strict_int(cs.get(cs_k)) and cs.get(cs_k) == sass_doc.get(s_k)):
+                raise ValueError(f"cert.sass_audit.{cs_k}={cs.get(cs_k)!r} != sass.{s_k}={sass_doc.get(s_k)!r}")
+        if "total_kernels_audited" in sass_doc:
+            for cs_k, s_k in (
+                ("total_kernels_audited", "total_kernels_audited"),
+                ("DADD_RN", "DADD_RN_count"),
+                ("DMUL_RN", "DMUL_RN_count"),
+                ("total_DFMA_all_kernels", "total_DFMA_all_kernels"),
+                ("dfma_inside_mufu_rcp_rsq_window", "dfma_inside_mufu_rcp_rsq_window"),
+                ("unexplained_DFMA", "unexplained_DFMA_count"),
+            ):
+                if not (_is_strict_int(cs.get(cs_k)) and cs.get(cs_k) == sass_doc.get(s_k)):
+                    raise ValueError(f"cert.sass_audit.{cs_k}={cs.get(cs_k)!r} != sass.{s_k}={sass_doc.get(s_k)!r}")
+
+    rp_cert = cert.get("radii_polynomial")
+    co_cert = cert.get("coercivity")
+    if not isinstance(rp_cert, dict) or rp_cert.get("certified") is not True:
+        raise ValueError(f"cert.radii_polynomial.certified={rp_cert.get('certified') if isinstance(rp_cert, dict) else None!r} must be literal True!")
+    if not isinstance(co_cert, dict) or not (_is_strict_int(co_cert.get("sylvester_3x3_fail_count")) and co_cert["sylvester_3x3_fail_count"] == 0):
+        raise ValueError(
+            f"cert.coercivity.sylvester_3x3_fail_count={co_cert.get('sylvester_3x3_fail_count') if isinstance(co_cert, dict) else None!r} must be strict int 0!"
+        )
+
+    return {
+        "alpha": alpha_frac, "beta": beta_frac, "Re": re_val,
+        "R_c": rc_frac, "R_N": rn_val, "R_ext": rext_val,
+        "n_c": n_c, "n_col": n_col, "d0": d0, "n_ext": n_ext,
+    }
+
+
+FAR_TAIL_VIOLATION_KEYS = (
+    "stokes_raw_upper_bound_violations",
+    "bessel_tail_upper_bound_violations",
+    "cap_sq_lb_strict_violations",
+    "far_tail_remainder_never_skipped_violations",
+    "jacobian_slices_from_scratch_violations",
+    "svd_cheb_upper_bound_violations",
+)
+
+
+def validate_nagata_far_tail_record(f1_doc, expected_core_modes=None):
+    """
+    Shared fail-closed validator for Nagata independent Arb far-tail JSON reports
+    (sm90_h100_arb_far_tail_full5075.json and sm90_h100_arb_far_tail_bundle256.json).
+    Called by BOTH scripts/verify_paper_numbers.py AND scripts/make_tables_and_figs.py
+    before rendering tables. Enforces:
+      - Literal boolean True for F1_PASS and all 4 mandatory rigor flags (rejects 'false', 'true', 1)
+      - All 6 component violation counts AND total_violations are strict Python int == 0
+      - Exact reconciliation: sum(6 component violation counts) == total_violations == 0
+      - Strict integer mode/SVD/Jacobian coverage counts.
+    """
+    if not isinstance(f1_doc, dict):
+        raise ValueError("Far-tail audit JSON must be a JSON object")
+    if f1_doc.get("F1_PASS") is not True:
+        raise ValueError(f"Far-tail audit F1_PASS={f1_doc.get('F1_PASS')!r} must be literal boolean True!")
+    for fk in (
+        "exact_theorem_upper_bound",
+        "strict_cap_sq_lb_certainly_le",
+        "never_skip_rem_hi",
+        "core_ids_verified_from_spec",
+    ):
+        if f1_doc.get(fk) is not True:
+            raise ValueError(f"Far-tail audit {fk}={f1_doc.get(fk)!r} must be literal boolean True!")
+
+    comp_sum = 0
+    for vk in FAR_TAIL_VIOLATION_KEYS:
+        vv = f1_doc.get(vk)
+        if not (_is_strict_int(vv) and vv >= 0):
+            raise ValueError(f"Far-tail audit {vk}={vv!r} must be a non-negative strict integer!")
+        if vv != 0:
+            raise ValueError(f"Far-tail audit reports nonzero violation {vk}={vv}!")
+        comp_sum += vv
+    tot_v = f1_doc.get("total_violations")
+    if not (_is_strict_int(tot_v) and tot_v == 0):
+        raise ValueError(f"Far-tail audit total_violations={tot_v!r} must be strict int 0!")
+    if comp_sum != tot_v:
+        raise ValueError(f"Far-tail audit component violation sum {comp_sum} != total_violations {tot_v}!")
+
+    cm = f1_doc.get("core_modes_checked")
+    if not (_is_strict_int(cm) and cm > 0):
+        raise ValueError(f"Far-tail audit core_modes_checked={cm!r} must be a positive strict integer!")
+    if expected_core_modes is not None and cm != expected_core_modes:
+        raise ValueError(f"Far-tail audit core_modes_checked={cm} != expected {expected_core_modes}!")
+
+    for sk in ("svd_cheb_Ac_rows_covered", "svd_cheb_Wccol_rows_covered"):
+        sv = f1_doc.get(sk)
+        if not (_is_strict_int(sv) and sv == 256):
+            raise ValueError(f"Far-tail audit {sk}={sv!r} != strict int 256!")
+    jac_c = f1_doc.get("jacobian_slices_from_scratch_counts")
+    if not isinstance(jac_c, dict):
+        raise ValueError("Far-tail audit missing jacobian_slices_from_scratch_counts object!")
+    jac_sum = 0
+    for jk, min_cnt in (("L_col_c", 256), ("L_ext_c", 256), ("L_c_col", 64), ("L_c_ext", 64), ("L_cc_B", 64)):
+        jv = jac_c.get(jk)
+        if not (_is_strict_int(jv) and jv >= min_cnt):
+            raise ValueError(f"Far-tail audit jacobian_slices_from_scratch_counts.{jk}={jv!r} < {min_cnt}!")
+        jac_sum += jv
+    jac_tot = f1_doc.get("jacobian_slices_from_scratch_total")
+    if not (_is_strict_int(jac_tot) and jac_tot == jac_sum):
+        raise ValueError(f"Far-tail audit jacobian_slices_from_scratch_total={jac_tot!r} != component sum {jac_sum}!")
+    return True
+
+
+def validate_nagata_mode_table(tab, pde_bound=None):
+    """
+    Shared fail-closed validator for results/arb_exact_tables_and_modes.npz
+    (called by verify_arb_cpu_nagata.py, verify_far_tail_arb_independent.py, AND
+    scripts/verify_paper_numbers.py BEFORE any int() conversion).
+    Enforces:
+      - 0-d strict integer scalars (n_c=5075, n_col=10211, n_ext=23975, M=100, M1=101, N_cc=104, Ny_cc=105)
+      - 1-D strict integer index/metadata arrays of shape (39261,): ikx, ikz, kind, par, shell
+        (rejects float64 fractional indices such as ikx + 0.25!)
+      - Valid ranges, admissibility (kp==0 => kind==0), contiguous shell membership matching R_c=17.5, R_N=25, R_ext=34
+      - Exact orbit multiplicities morb in {1,2,4}, finite ordered real float64 spectral/quadrature/Chebyshev tables,
+        and wavenumber/eigenvalue consistency.
+    Returns dict {'n_c': 5075, 'n_col': 10211, 'n_ext': 23975}.
+    """
+    keys = set(tab.files) if hasattr(tab, "files") else set(tab.keys())
+    expected_scalars = {
+        "n_c": 5075, "n_col": 10211, "n_ext": 23975,
+        "M": 100, "M1": 101, "N_cc": 104, "Ny_cc": 105,
+    }
+    for sk, exp_v in expected_scalars.items():
+        _require(sk in keys, f"arb_exact_tables_and_modes.npz missing mandatory scalar '{sk}'!")
+        arr = np.asarray(tab[sk])
+        _require(
+            _is_strict_int_array(arr) and arr.ndim == 0 and int(arr.item()) == exp_v,
+            f"Mode table scalar '{sk}' must be 0-d strict integer == {exp_v}, got shape={arr.shape}, dtype={arr.dtype}, val={arr!r}",
+        )
+    n_c, n_col, n_ext = 5075, 10211, 23975
+    n_tot = n_c + n_col + n_ext
+
+    # Strict 1-D integer spectral index & shell arrays (rejects float64 fractional ikx/ikz!)
+    int_vecs = {}
+    for vk in ("ikx", "ikz", "kind", "par", "shell"):
+        _require(vk in keys, f"arb_exact_tables_and_modes.npz missing mandatory index array '{vk}'!")
+        arr = tab[vk]
+        _require(
+            _is_strict_int_array(arr) and arr.ndim == 1 and arr.shape == (n_tot,),
+            f"Mode table array '{vk}' must be 1-D strict integer of shape ({n_tot},), got shape={getattr(arr, 'shape', None)}, dtype={getattr(arr, 'dtype', None)}",
+        )
+        int_vecs[vk] = arr
+
+    ikx, ikz, kind, par, shell = (int_vecs[k] for k in ("ikx", "ikz", "kind", "par", "shell"))
+    _require(bool(np.all((ikx >= 0) & (ikx <= 64))), "Mode table ikx out of admissible nonnegative range!")
+    _require(bool(np.all((ikz >= 0) & (ikz <= 64))), "Mode table ikz out of admissible nonnegative range!")
+    _require(bool(np.all((kind >= 0) & (kind <= 2))), "Mode table kind contains invalid values outside {0, 1, 2}!")
+    _require(bool(np.all((par >= 0) & (par <= 1))), "Mode table par contains invalid values outside {0, 1}!")
+    _require(bool(np.all((shell >= 0) & (shell <= 2))), "Mode table shell contains invalid values outside {0, 1, 2}!")
+    kp_zero = (ikx == 0) & (ikz == 0)
+    _require(bool(np.all(kind[kp_zero] == 0)), "Mode table (ikx=0, ikz=0) modes must have kind==0!")
+
+    # Contiguous shell partition matching exact counts
+    _require(bool(np.all(shell[:n_c] == 0)), "Mode table shell[:n_c] != 0!")
+    _require(bool(np.all(shell[n_c:n_c + n_col] == 1)), "Mode table shell[n_c:n_c+n_col] != 1!")
+    _require(bool(np.all(shell[n_c + n_col:] == 2)), "Mode table shell[n_c+n_col:] != 2!")
+
+    # Exact orbit multiplicities
+    _require("morb" in keys, "arb_exact_tables_and_modes.npz missing 'morb'!")
+    morb = tab["morb"]
+    _require(isinstance(morb, np.ndarray) and morb.dtype == np.float64 and morb.shape == (n_tot,), f"Mode table morb invalid dtype/shape: {getattr(morb, 'dtype', None)}, {getattr(morb, 'shape', None)}")
+    exp_morb = np.where((ikx == 0) & (ikz == 0), 1.0, np.where((ikx == 0) | (ikz == 0), 2.0, 4.0))
+    _require(bool(np.array_equal(morb, exp_morb)), "Mode table morb does not match exact orbit multiplicities!")
+
+    # Strict real float64 finite ordered interval pairs on all mode vectors and precomputed tables
+    def _chk_pair(lo_k, hi_k, exp_shape):
+        _require(lo_k in keys and hi_k in keys, f"arb_exact_tables_and_modes.npz missing '{lo_k}' or '{hi_k}'!")
+        alo, ahi = tab[lo_k], tab[hi_k]
+        for nm, a in ((lo_k, alo), (hi_k, ahi)):
+            _require(
+                isinstance(a, np.ndarray) and a.dtype == np.float64 and a.shape == exp_shape,
+                f"Mode table '{nm}' must be real float64 of shape {exp_shape}, got dtype={getattr(a, 'dtype', None)}, shape={getattr(a, 'shape', None)}",
+            )
+            _require(bool(np.all(np.isfinite(a))), f"Mode table '{nm}' contains non-finite entries!")
+        _require(bool(np.all(alo <= ahi)), f"Mode table inverted interval: {lo_k} > {hi_k}!")
+        return alo, ahi
+
+    k_lo, k_hi = _chk_pair("k_lo", "k_hi", (n_tot,))
+    mu_lo, mu_hi = _chk_pair("mu_lo", "mu_hi", (n_tot,))
+    lam_lo, lam_hi = _chk_pair("lam_lo", "lam_hi", (n_tot,))
+    _chk_pair("A_lo", "A_hi", (n_tot,))
+    _chk_pair("td_lo", "td_hi", (n_tot,))
+    _chk_pair("hd_lo", "hd_hi", (n_tot,))
+
+    # Spectral shell bounds (R_c=17.5, R_N=25, R_ext=34) and horizontal wavenumber binding to exact (alpha=9/16, beta=9/8)
+    alpha_f = float(pde_bound["alpha"]) if (pde_bound and "alpha" in pde_bound) else (9.0 / 16.0)
+    beta_f = float(pde_bound["beta"]) if (pde_bound and "beta" in pde_bound) else (9.0 / 8.0)
+    R_c_sq = (float(pde_bound["R_c"]) if (pde_bound and "R_c" in pde_bound) else 17.5) ** 2
+    R_N_sq = (float(pde_bound["R_N"]) if (pde_bound and "R_N" in pde_bound) else 25.0) ** 2
+    R_ext_sq = (float(pde_bound["R_ext"]) if (pde_bound and "R_ext" in pde_bound) else 34.0) ** 2
+    _require(bool(np.all(k_lo >= 0.0) and np.all(mu_lo > 0.0) and np.all(lam_lo > 0.0)), "Mode table non-positive mu/lam or negative k!")
+    kp_sq = (alpha_f * ikx.astype(np.float64)) ** 2 + (beta_f * ikz.astype(np.float64)) ** 2
+    _require(
+        bool(np.all(k_lo * k_lo <= kp_sq + 1e-11) and np.all(kp_sq <= k_hi * k_hi + 1e-11)),
+        "Mode table k_lo/k_hi inconsistent with exact (alpha*ikx)^2 + (beta*ikz)^2!",
+    )
+    _require(
+        bool(np.all(lam_lo <= k_hi * k_hi + mu_hi * mu_hi + 1e-10) and np.all(k_lo * k_lo + mu_lo * mu_lo <= lam_hi + 1e-10)),
+        "Mode table lam_lo/lam_hi inconsistent with k^2 + mu^2!",
+    )
+    _require(bool(np.all(lam_hi[:n_c] <= R_c_sq)), "Core shell mode exceeds R_c^2!")
+    _require(bool(np.all(lam_lo[n_c:n_c + n_col] > R_c_sq) and np.all(lam_hi[n_c:n_c + n_col] <= R_N_sq)), "Collar shell mode outside (R_c^2, R_N^2]!")
+    _require(bool(np.all(lam_lo[n_c + n_col:] > R_N_sq) and np.all(lam_hi[n_c + n_col:] <= R_ext_sq)), "Extended shell mode outside (R_N^2, R_ext^2]!")
+
+    # Quadrature, base-field, and Chebyshev operator tables
+    for p_lo, p_hi, sh_exp in (
+        ("yq192_lo", "yq192_hi", (193,)), ("wq192_lo", "wq192_hi", (193,)),
+        ("ycc104_lo", "ycc104_hi", (105,)), ("wcc104_lo", "wcc104_hi", (105,)),
+        ("bf192_rlo", "bf192_rhi", (12, 1681, 193)), ("bf192_ilo", "bf192_ihi", (12, 1681, 193)),
+        ("bf104_rlo", "bf104_rhi", (12, 1681, 105)), ("bf104_ilo", "bf104_ihi", (12, 1681, 105)),
+        ("G112_lo", "G112_hi", (112, 112)), ("G_c_lo", "G_c_hi", (105, 105)),
+        ("S_D_lo", "S_D_hi", (103, 101)), ("S_C_lo", "S_C_hi", (105, 101)),
+        ("D_ch_lo", "D_ch_hi", (101, 101)), ("D2_e_lo", "D2_e_hi", (103, 103)),
+        ("D2_c_lo", "D2_c_hi", (105, 105)), ("T_inv_lo", "T_inv_hi", (101, 105)),
+        ("DT_inv_lo", "DT_inv_hi", (101, 105)), ("V60_lo", "V60_hi", (105, 61)),
+    ):
+        _chk_pair(p_lo, p_hi, sh_exp)
+    for nzk in ("bf192_nz", "bf104_nz"):
+        _require(nzk in keys, f"arb_exact_tables_and_modes.npz missing '{nzk}'!")
+        nza = tab[nzk]
+        _require(_is_strict_int_array(nza) and nza.shape == (1681,), f"Mode table '{nzk}' must be strict int array of shape (1681,)!")
+
+    return {"n_c": n_c, "n_col": n_col, "n_ext": n_ext}
+
+
+def validate_nagata_shen_enclosures(shen, pde_bound, check_v_membership=True):
+    """
+    Shared >=266-bit Arb validator for nagata_Re140_exact_shen.npz (called by BOTH
+    verify_arb_cpu_nagata.py AND scripts/verify_paper_numbers.py).
+    Enforces:
+      - Scalar Re, alpha, beta match pde_bound
+      - Strict real float64 dtypes on a_U0, a_eta, a_v and ALL 24 velocity enclosure arrays
+        (u_*, v_*, w_*, u0_*, v0_*, w0_* — rejects complex +/-1j, float32, missing keys!)
+      - Exact shapes, finiteness, interval ordering (lo <= hi), >=266-bit Arb active-mode
+        containment, and outside-support zero containment on all 24 arrays.
+    Returns (u_d, v_d, w_d, u0_d, v0_d, w0_d).
+    """
+    for _sk in ("Re", "alpha", "beta"):
+        _require(_sk in shen.files, f"nagata_Re140_exact_shen.npz missing mandatory scalar '{_sk}'")
+    _require(_require_exact_int_param(shen["Re"], "shen.Re") == pde_bound["Re"], "shen.Re != cert.pde.Re")
+    _require_exact_frac_param(shen["alpha"], pde_bound["alpha"], "shen.alpha")
+    _require_exact_frac_param(shen["beta"], pde_bound["beta"], "shen.beta")
+
+    for ak, ash in (("a_U0", (52,)), ("a_eta", (32, 32, 52)), ("a_v", (32, 32, 50))):
+        _require(ak in shen.files, f"nagata_Re140_exact_shen.npz missing mandatory Shen array '{ak}'!")
+        arr = shen[ak]
+        _require(arr.dtype == np.float64, f"Shen array '{ak}' must have strict real float64 dtype, got {arr.dtype}")
+        _require(arr.shape == ash, f"Shen array '{ak}' has shape {arr.shape} != {ash}")
+        _require(bool(np.all(np.isfinite(arr))), f"Shen array '{ak}' contains non-finite values")
+
+    a_U0, a_eta, a_v = shen["a_U0"], shen["a_eta"], shen["a_v"]
+    u_d, v_d, w_d = reconstruct_cheb_arb_from_shen(a_U0, a_eta, a_v, 31, 31, 52, 50)
+    u0_d, v0_d, w0_d = reconstruct_cheb_arb_from_shen(a_U0, a_eta, a_v, 20, 20, 39, 37)
+    if check_v_membership:
+        verify_exact_V_membership_arb(u_d, v_d, w_d, "u_bar (G3)")
+        verify_exact_V_membership_arb(u0_d, v0_d, w0_d, "u_0 (G3)")
+
+    Nx, Nz, Ny_s = 128, 128, 54
+    for comp_prefix, field_dict in (("u", u_d), ("v", v_d), ("w", w_d), ("u0", u0_d), ("v0", v0_d), ("w0", w0_d)):
+        req_arrs = tuple(f"{comp_prefix}_{suf}" for suf in ("rlo", "rhi", "ilo", "ihi"))
+        for rk in req_arrs:
+            _require(rk in shen.files, f"nagata_Re140_exact_shen.npz missing mandatory velocity enclosure array '{rk}'!")
+        s_rlo, s_rhi, s_ilo, s_ihi = (shen[rk] for rk in req_arrs)
+        for rk, arr in zip(req_arrs, (s_rlo, s_rhi, s_ilo, s_ihi)):
+            _require(arr.dtype == np.float64, f"Velocity enclosure array '{rk}' must have strict real float64 dtype, got {arr.dtype}")
+            _require(arr.shape == (Nx, Nz, Ny_s), f"Array '{rk}' has shape {arr.shape} != {(Nx, Nz, Ny_s)}")
+            _require(bool(np.all(np.isfinite(arr))), f"Array '{rk}' contains non-finite entries")
+        _require(bool(np.all(s_rlo <= s_rhi)), f"Inverted real interval ({comp_prefix}_rlo > {comp_prefix}_rhi)")
+        _require(bool(np.all(s_ilo <= s_ihi)), f"Inverted imag interval ({comp_prefix}_ilo > {comp_prefix}_ihi)")
+        active_mask = np.zeros((Nx, Nz), dtype=bool)
+        for (ikx, ikz), fl in field_dict.items():
+            ix, iz = ikx % Nx, ikz % Nz
+            active_mask[ix, iz] = True
+            for n in range(Ny_s):
+                _require(
+                    bool(arb(float(s_rlo[ix, iz, n])) <= fl[n].real) and bool(arb(float(s_rhi[ix, iz, n])) >= fl[n].real),
+                    f"Stored {comp_prefix}_r interval does not enclose exact Arb Shen coefficient at ({ikx},{ikz},{n})",
+                )
+                _require(
+                    bool(arb(float(s_ilo[ix, iz, n])) <= fl[n].imag) and bool(arb(float(s_ihi[ix, iz, n])) >= fl[n].imag),
+                    f"Stored {comp_prefix}_i interval does not enclose exact Arb Shen coefficient at ({ikx},{ikz},{n})",
+                )
+        inactive = ~active_mask
+        _require(
+            bool(
+                np.all(s_rlo[inactive] <= 0.0) and np.all(s_rhi[inactive] >= 0.0)
+                and np.all(s_ilo[inactive] <= 0.0) and np.all(s_ihi[inactive] >= 0.0)
+            ),
+            f"Stored {comp_prefix}_* outside-support intervals fail to enclose 0!",
+        )
+    return u_d, v_d, w_d, u0_d, v0_d, w0_d
+
+
 def _is_strict_int_array(arr):
     return isinstance(arr, np.ndarray) and np.issubdtype(arr.dtype, np.integer) and arr.dtype != np.bool_
 
 
 def _reject_optimized():
-    if sys.flags.optimize != 0:
-        raise RuntimeError("Refusing to run verifier under Python -O/-OO optimization.")
+    # v2.0.0 contains zero Python AST assert statements and runs cleanly under python3 -O/-OO.
+    return None
 
 
 PAPER_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES_DIR = os.path.join(PAPER_DIR, "results")
 
 # Reuse pure-Arb Shen reconstruction helpers (zero GPU code!)
-import sys
 sys.path.insert(0, os.path.join(PAPER_DIR, "src"))
 from prep_exact_nagata_arb import (
     reconstruct_cheb_arb_from_shen,
@@ -107,29 +648,26 @@ def check_containment_3d(rlo, rhi, ilo, ihi, arb_grid):
     return Nx * Nz * Ny, viols
 
 
-def verify_g1_unified(tag=None):
+def verify_g1_unified(tag=None, res_dir=None):
     _reject_optimized()
+    rdir = res_dir or RES_DIR
     print(f"=== Gate G1 + B2 Independent >=266-bit CPU FLINT/Arb Verification (tag={tag or 'unified'}, ctx.prec={ctx.prec}) ===", flush=True)
     t0 = time.perf_counter()
-    sass_path = os.path.join(RES_DIR, f"{tag}_sass.json" if tag else "sass_audit_unified.json")
-    g1_path = os.path.join(RES_DIR, f"{tag}_g1_b2.npz" if tag else "g1_arb_test_unified.npz")
+    sass_path = os.path.join(rdir, f"{tag}_sass.json" if tag else "sass_audit_unified.json")
+    g1_path = os.path.join(rdir, f"{tag}_g1_b2.npz" if tag else "g1_arb_test_unified.npz")
     with open(sass_path) as f:
         sass = json.load(f)
     data = np.load(g1_path)
 
-    sass_ok = (
-        sass["non_div_sqrt_kernels_DFMA_count"] == 0
-        and sass.get("unexplained_DFMA_count", 0) == 0
-        and sass.get("dfma_outside_mufu_window_count", 0) == 0
-        and sass["all_kernels_FFMA_count"] == 0
-        and sass["bare_ldexp_call_count"] == 0
-        and sass["directed_rounding_verified"] is True
-        and sass["fmad_disabled_verified"] is True
-        and sass["subnormal_safe_ldexp_verified"] is True
-    )
-    print(f"  [G1a SASS] ok={sass_ok} DADD.RP={sass['DADD_RP_count']} DADD.RM={sass['DADD_RM_count']} "
-          f"DMUL.RP={sass['DMUL_RP_count']} DMUL.RM={sass['DMUL_RM_count']} non_div_DFMA={sass['non_div_sqrt_kernels_DFMA_count']} "
-          f"FFMA={sass['all_kernels_FFMA_count']} bare_ldexp={sass['bare_ldexp_call_count']}", flush=True)
+    expected_arch = "sm_80" if tag == "sm80_a100" else ("sm_90" if tag == "sm90_h100" else None)
+    require_full_45 = (tag in ("sm80_a100", "sm90_h100"))
+    sass_ok, sass_reasons = validate_nagata_sass_record(sass, expected_arch=expected_arch, require_full_45=require_full_45)
+    print(f"  [G1a SASS] ok={sass_ok} DADD.RP={sass.get('DADD_RP_count')} DADD.RM={sass.get('DADD_RM_count')} "
+          f"DMUL.RP={sass.get('DMUL_RP_count')} DMUL.RM={sass.get('DMUL_RM_count')} non_div_DFMA={sass.get('non_div_sqrt_kernels_DFMA_count')} "
+          f"FFMA={sass.get('all_kernels_FFMA_count')} bare_ldexp={sass.get('bare_ldexp_call_count')}", flush=True)
+    if not sass_ok:
+        for _sr in sass_reasons[:5]:
+            print(f"    [G1a SASS FAIL] {_sr}", flush=True)
 
     # 1. 12 Conv3D
     rng = np.random.default_rng(20261208)
@@ -158,7 +696,7 @@ def verify_g1_unified(tag=None):
         if v_mu > 0: conv_mut += 1
     print(f"  [G1b Conv3D] {conv_pass}/{n_conv} pass ({conv_ents:,} ents, viols={conv_viols}, mut={conv_mut}/{n_conv})", flush=True)
 
-    # 2. 12 Tiled Ozaki-II GEMMs INCLUDING 4 EXPLICIT SUBNORMAL STRESS TESTS!
+    # 2. 12 Tiled CRT interval GEMM GEMMs INCLUDING 4 EXPLICIT SUBNORMAL STRESS TESTS!
     oz_pass = oz_mut = oz_ents = oz_viols = oz_sub_pass = oz_sub_total = oz_sub_viols = 0
     n_oz = data["oz_A"].shape[0]
     for gid in range(n_oz):
@@ -190,10 +728,10 @@ def verify_g1_unified(tag=None):
         if is_sub:
             oz_sub_total += 1; oz_sub_viols += v_cl
             if v_cl == 0: oz_sub_pass += 1
-            print(f"    [Ozaki-II SUBNORMAL #{gid-7}] ({dim}x{dim}, subI={subI}) clean_viols={v_cl}, mut_viols={v_mu}", flush=True)
-    print(f"  [G1c Ozaki-II] {oz_pass}/{n_oz} pass ({oz_ents:,} ents, viols={oz_viols}, mut={oz_mut}/{n_oz}; subnormal {oz_sub_pass}/{oz_sub_total} viols={oz_sub_viols})", flush=True)
+            print(f"    [CRT interval GEMM SUBNORMAL #{gid-7}] ({dim}x{dim}, subI={subI}) clean_viols={v_cl}, mut_viols={v_mu}", flush=True)
+    print(f"  [G1c CRT interval GEMM] {oz_pass}/{n_oz} pass ({oz_ents:,} ents, viols={oz_viols}, mut={oz_mut}/{n_oz}; subnormal {oz_sub_pass}/{oz_sub_total} viols={oz_sub_viols})", flush=True)
 
-    # 3. 8 Hardware iv_sincos & iv_exp_neg tests!
+    # 3. 8 Hardware interval_trig & iv_exp_neg tests!
     trig_pass = trig_mut = trig_ents = trig_viols = 0
     n_tr = data["trig_xlo"].shape[0]
     for tid in range(n_tr):
@@ -221,7 +759,7 @@ def verify_g1_unified(tag=None):
         trig_ents += 3 * len(xlo); trig_viols += v_cl
         if v_cl == 0: trig_pass += 1
         if v_mu > 0: trig_mut += 1
-    print(f"  [G1d iv_sincos/iv_exp_neg] {trig_pass}/{n_tr} pass ({trig_ents:,} ents, viols={trig_viols}, mut={trig_mut}/{n_tr})", flush=True)
+    print(f"  [G1d interval_trig/iv_exp_neg] {trig_pass}/{n_tr} pass ({trig_ents:,} ents, viols={trig_viols}, mut={trig_mut}/{n_tr})", flush=True)
 
     # 4. 8 Nagata Jacobian blocks (12x12)
     alpha_a = arb(9) / arb(16); beta_a = arb(9) / arb(8); Re_a = arb(140)
@@ -478,7 +1016,7 @@ def verify_g1_unified(tag=None):
             if v_ro > 0: rsum_ro += 1
         print(f"  [B2e row_sum_directed] {rsum_pass}/{n_rsum} pass ({rsum_ents:,} ents, viols={rsum_viols}, mut_ro={rsum_ro}/{n_rsum})", flush=True)
 
-        # (k) Tiled gpu_rect_ozaki2_cert_dev with max_B_rad > 0 (modes 0, 1, 2!)
+        # (k) Tiled gpu_rect_interval_gemm_dev with max_B_rad > 0 (modes 0, 1, 2!)
         n_ozr = len(data["b2_ozr_mbr"])
         ozr_pass = ozr_mut_env = ozr_mut_ro = ozr_ents = ozr_viols = 0
         for k in range(n_ozr):
@@ -529,7 +1067,7 @@ def verify_g1_unified(tag=None):
             if v_cl == 0: ozr_pass += 1
             if v_me > 0: ozr_mut_env += 1
             if v_ro > 0: ozr_mut_ro += 1
-        print(f"  [B2f rect_ozaki2_cert+max_B_rad] {ozr_pass}/{n_ozr} pass ({ozr_ents:,} ents, viols={ozr_viols}, mut_env={ozr_mut_env}/{n_ozr}, mut_ro={ozr_mut_ro}/{n_ozr})", flush=True)
+        print(f"  [B2f rect_interval_gemm+max_B_rad] {ozr_pass}/{n_ozr} pass ({ozr_ents:,} ents, viols={ozr_viols}, mut_env={ozr_mut_env}/{n_ozr}, mut_ro={ozr_mut_ro}/{n_ozr})", flush=True)
 
         # (l) gpu_test_iv_div_nz (pure rounding-only mutant!)
         n_div = data["b2_div_al"].shape[0]
@@ -569,7 +1107,7 @@ def verify_g1_unified(tag=None):
             "mode_cheb_l2_sq": {"pass": l2_pass, "total": n_l2, "entries": l2_ents, "violations": l2_viols, "mut_ro": l2_ro},
             "csr_group_sum_directed": {"pass": csr_pass, "total": n_csr, "entries": csr_ents, "violations": csr_viols, "mut_ro": csr_ro},
             "row_sum_directed": {"pass": rsum_pass, "total": n_rsum, "entries": rsum_ents, "violations": rsum_viols, "mut_ro": rsum_ro},
-            "rect_ozaki2_cert_max_B_rad": {"pass": ozr_pass, "total": n_ozr, "entries": ozr_ents, "violations": ozr_viols, "mut_env": ozr_mut_env, "mut_ro": ozr_mut_ro},
+            "rect_interval_gemm_max_B_rad": {"pass": ozr_pass, "total": n_ozr, "entries": ozr_ents, "violations": ozr_viols, "mut_env": ozr_mut_env, "mut_ro": ozr_mut_ro},
             "iv_div_nz": {"pass": div_pass, "total": n_div, "entries": div_ents, "violations": div_viols, "mut_ro": div_ro},
             "jac_pure_rounding_mutant_caught": jac_ro_caught,
             "pure_rounding_only_mutants_caught": b2_ro_caught,
@@ -671,44 +1209,43 @@ def eval_single_stokes_mode_arb(tab, idx, y_a):
     return U, V, W, DU, DV, DW
 
 
-def verify_g3_unified(tag=None):
+def verify_g3_unified(tag=None, res_dir=None):
     _reject_optimized()
+    rdir = res_dir or RES_DIR
     print(f"\n=== Gate G3 Independent >=266-bit CPU FLINT/Arb Proof Audit (tag={tag or 'unified'}, ctx.prec={ctx.prec}, ZERO GPU Code!) ===", flush=True)
     t0 = time.perf_counter()
-    shen = np.load(os.path.join(RES_DIR, "nagata_Re140_exact_shen.npz"))
-    tab = np.load(os.path.join(RES_DIR, "arb_exact_tables_and_modes.npz"))
-    sp_path = os.path.join(RES_DIR, f"{tag}_arb_spotcheck.npz" if tag else "arb_spotcheck_unified.npz")
-    cert_path = os.path.join(RES_DIR, f"{tag}_cert.json" if tag else "nagata_unified_cert.json")
+    shen = np.load(os.path.join(rdir, "nagata_Re140_exact_shen.npz"))
+    tab = np.load(os.path.join(rdir, "arb_exact_tables_and_modes.npz"))
+    sp_path = os.path.join(rdir, f"{tag}_arb_spotcheck.npz" if tag else "arb_spotcheck_unified.npz")
+    cert_path = os.path.join(rdir, f"{tag}_cert.json" if tag else "nagata_unified_cert.json")
+    sass_path = os.path.join(rdir, f"{tag}_sass.json" if tag else "sass_audit_unified.json")
     sp = np.load(sp_path)
     with open(cert_path) as f:
         cert = json.load(f)
-    with open(os.path.join(RES_DIR, "arb_precert_constants.json")) as f:
+    with open(sass_path) as f:
+        sass_doc = json.load(f)
+    with open(os.path.join(rdir, "arb_precert_constants.json")) as f:
         consts = json.load(f)
+    with open(os.path.join(PAPER_DIR, "configs", "verification_spec.json")) as f:
+        spec = json.load(f)
 
-    alpha_a = arb(9) / arb(16); beta_a = arb(9) / arb(8); Re_a = arb(140)
+    expected_arch = "sm_80" if tag == "sm80_a100" else ("sm_90" if tag == "sm90_h100" else None)
+    tab_counts = validate_nagata_mode_table(tab)
+    pde_bound = validate_nagata_cert_pde_and_spec(
+        cert, spec, tab_counts=tab_counts, expected_arch=expected_arch, sass_doc=sass_doc,
+        require_b4_traps=(tag in ("sm80_a100", "sm90_h100")),
+    )
+    validate_nagata_mode_table(tab, pde_bound=pde_bound)
+    # 1. Exact V_G membership + strict real float64 validation of ALL 24 velocity enclosure arrays!
+    u_d, v_d, w_d, u0_d, v0_d, w0_d = validate_nagata_shen_enclosures(shen, pde_bound, check_v_membership=True)
+
+    alpha_a = arb(pde_bound["alpha"].numerator) / arb(pde_bound["alpha"].denominator)
+    beta_a = arb(pde_bound["beta"].numerator) / arb(pde_bound["beta"].denominator)
+    Re_a = arb(pde_bound["Re"])
+    R_c_a = arb(pde_bound["R_c"].numerator) / arb(pde_bound["R_c"].denominator)
+    R_N_a = arb(pde_bound["R_N"])
     a_U0, a_eta, a_v = shen["a_U0"], shen["a_eta"], shen["a_v"]
-
-    # 1. Exact V_G membership of u_bar & u_0 from raw stored Shen coefficients!
-    u_d, v_d, w_d = reconstruct_cheb_arb_from_shen(a_U0, a_eta, a_v, 31, 31, 52, 50)
-    u0_d, v0_d, w0_d = reconstruct_cheb_arb_from_shen(a_U0, a_eta, a_v, 20, 20, 39, 37)
-    verify_exact_V_membership_arb(u_d, v_d, w_d, "u_bar (G3)")
-    verify_exact_V_membership_arb(u0_d, v0_d, w0_d, "u_0 (G3)")
-
-    # Verify stored FP64 Chebyshev intervals enclose exact Arb u_bar!
     Nx, Nz, Ny_s = 128, 128, 54
-    s_u_rlo = shen["u_rlo"]; s_u_rhi = shen["u_rhi"]
-    s_u_ilo = shen["u_ilo"]; s_u_ihi = shen["u_ihi"]
-    for (ikx, ikz), ul in u_d.items():
-        ix, iz = ikx % Nx, ikz % Nz
-        for n in range(Ny_s):
-            _require(
-                bool(arb(float(s_u_rlo[ix, iz, n])) <= ul[n].real) and bool(arb(float(s_u_rhi[ix, iz, n])) >= ul[n].real),
-                f"Stored u_r interval does not enclose exact Arb Shen coefficient at ({ikx},{ikz},{n})",
-            )
-            _require(
-                bool(arb(float(s_u_ilo[ix, iz, n])) <= ul[n].imag) and bool(arb(float(s_u_ihi[ix, iz, n])) >= ul[n].imag),
-                f"Stored u_i interval does not enclose exact Arb Shen coefficient at ({ikx},{ikz},{n})",
-            )
 
     # 2. Direct algebraic 266-bit Arb evaluation of F(u_bar) (ZERO FFT!) at all 64 exported modes!
     ux_d, uy_d, uz_d, uyy_d = {}, {}, {}, {}
@@ -1144,7 +1681,7 @@ def verify_g3_unified(tag=None):
 
     # 8. Full >=266-bit Arb Re-Verification of CPU-derived constants & GPU-certified scalar chain!
     # NOTE on trust boundary: global full-grid residual (res_Vstar_hi), all 2,113,536 strain nodes
-    # (S_grid_cert / sylvester_3x3_fail_count), unsampled far-tail orbits, and full dense Ozaki-II
+    # (S_grid_cert / sylvester_3x3_fail_count), unsampled far-tail orbits, and full dense CRT interval GEMM
     # matrix norms (eps_Ecc, eps_Roff, eps_chol, P_rad_frob_hi, D_chol_err, mu_col_cert, norm_Ac_cert,
     # norm_Wccol_cert, d1_*, d2_*, frob_S*_far, norm_U*K, norm_*rem) are GPU-certified inputs whose
     # sign/admissibility, cross-artifact bindings, collar-budget relations, and full theorem implications
@@ -1167,18 +1704,20 @@ def verify_g3_unified(tag=None):
                 if not math.isfinite(float(v_chk)):
                     finite_ok = False
 
-    # Certificate status flags & global strain failure count
+    # Certificate status flags & global strain failure count (strict int checks — zero float truncation!)
     cert_flags_ok = bool(
         rp.get("certified") is True
-        and type(co.get("sylvester_3x3_fail_count")) is int
+        and _is_strict_int(co.get("sylvester_3x3_fail_count"))
         and co.get("sylvester_3x3_fail_count") == 0
         and cert.get("sass_audit", {}).get("verified") is True
         and (
             "b4_precondition_traps" not in cert
             or cert.get("b4_precondition_traps", {}).get("all_passed") is True
         )
-        and int(cert.get("pde", {}).get("n_c", -1)) == n_c_tab
-        and int(cert.get("pde", {}).get("n_col", -1)) == n_col_tab
+        and _is_strict_int(cert.get("pde", {}).get("n_c"))
+        and cert.get("pde", {}).get("n_c") == n_c_tab
+        and _is_strict_int(cert.get("pde", {}).get("n_col"))
+        and cert.get("pde", {}).get("n_col") == n_col_tab
     )
 
     # Nonnegativity, strict positivity, & interval-endpoint ordering of EVERY imported constant & GPU norm bound
@@ -1265,8 +1804,8 @@ def verify_g3_unified(tag=None):
         and arb(co["eps_S_lip_hi"]) >= arb(consts["eps_S_lip_hi"])
         and arb(co["S_max_hi"]) >= S_max_a
     )
-    alpha_col_ok = bool(arb(co["alpha_col_lo"]) <= arb(1) - Re_a * S_max_a / (arb(35) / arb(2)) ** 2)
-    alpha_inf_ok = bool(arb(co["alpha_inf_lo"]) <= arb(1) - Re_a * S_max_a / (arb(25) ** 2))
+    alpha_col_ok = bool(arb(co["alpha_col_lo"]) <= arb(1) - Re_a * S_max_a / (R_c_a ** 2))
+    alpha_inf_ok = bool(arb(co["alpha_inf_lo"]) <= arb(1) - Re_a * S_max_a / (R_N_a ** 2))
 
     # Full independent scalar linkage from GPU-certified shell/far-tail bounds -> Q3 -> K0 -> Y0/Z1/Z2 -> disc -> r_-/r_+!
     d1_inf_ok = bool(arb(co["d1_inf"]) >= (arb(co["d1_ext"]) ** 2 + arb(co["d1_far"]) ** 2).sqrt())
@@ -1440,14 +1979,20 @@ def main():
     parser = argparse.ArgumentParser(description="Independent >=266-bit CPU FLINT/Arb Verifier.")
     parser.add_argument("--tag", type=str, default=None, help="Run tag (e.g. sm90_h100 or sm80_a100).")
     parser.add_argument(
+        "--res-dir",
+        type=str,
+        default=None,
+        help="Optional results/assets directory (defaults to repo results/).",
+    )
+    parser.add_argument(
         "--out",
         type=str,
         default=None,
         help="Output JSON path (defaults to results/rerun/<tag>_arb_cpu_verification.json so locked JSONs are never overwritten).",
     )
     args = parser.parse_args()
-    g1 = verify_g1_unified(tag=args.tag)
-    g3 = verify_g3_unified(tag=args.tag)
+    g1 = verify_g1_unified(tag=args.tag, res_dir=args.res_dir)
+    g3 = verify_g3_unified(tag=args.tag, res_dir=args.res_dir)
     out = {
         "project_id": "nagata-3d-cap-cert",
         "tag": args.tag or "unified",

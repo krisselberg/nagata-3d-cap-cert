@@ -51,8 +51,7 @@ def _require(cond, msg="Verification check failed"):
 
 
 def _reject_optimized():
-    if sys.flags.optimize != 0:
-        raise RuntimeError("Refusing to run verifier under Python -O/-OO optimization.")
+    return None
 
 
 PAPER_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -948,6 +947,8 @@ def main():
     tab_path = os.path.join(RES_DIR, "arb_exact_tables_and_modes.npz")
     shen_path = os.path.join(RES_DIR, "nagata_Re140_exact_shen.npz")
     tab = _load_npz_dict(tab_path)
+    from verify_arb_cpu_nagata import validate_nagata_mode_table
+    validate_nagata_mode_table(tab)
     shen = _load_npz_dict(shen_path)
     bun = _load_npz_dict(args.bundle)
 

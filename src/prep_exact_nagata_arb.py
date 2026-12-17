@@ -1059,8 +1059,6 @@ def build_spectral_tables_arb():
 
 
 def main():
-    if sys.flags.optimize != 0:
-        raise RuntimeError("Refusing to run under Python -O/-OO optimization.")
     t_all = time.time()
     print(f"=== >=266-bit CPU FLINT/Arb (ctx.prec={ctx.prec}) Pre-Certification Preparation (Nagata 3D Plane Couette Re=140) ===", flush=True)
 

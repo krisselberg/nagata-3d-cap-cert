@@ -387,7 +387,8 @@ def main():
         j_fd = (eval_res_pad(xp, ctx, 150.0, 0.01, 0.0) - eval_res_pad(xm, ctx, 150.0, 0.01, 0.0)) / 2e-6
         max_jdiff = max(max_jdiff, float(np.max(np.abs(J_an[:, c] - j_fd))))
     print(f"[JAC PARITY] max |J_an - J_fd_central| = {max_jdiff:.3e} (ndof={b['ndof']})", flush=True)
-    assert max_jdiff < 1e-5, f"Jacobian bug! {max_jdiff}"
+    if not (max_jdiff < 1e-5):
+        raise RuntimeError(f"Jacobian bug! {max_jdiff}")
 
     # Method B: Waleffe (2003) roll-forcing homotopy at EXACT Omega_z = 0, Re = 150!
     Re = 150.0

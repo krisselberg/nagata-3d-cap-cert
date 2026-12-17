@@ -98,8 +98,6 @@ def compare_objects(a, b, path="root", errors=None, max_rel_diff=None, rel_tol=1
 
 
 def main():
-    if sys.flags.optimize != 0:
-        raise RuntimeError("Refusing to run under Python -O/-OO optimization.")
     ap = argparse.ArgumentParser(description="Diff rerun verification JSON vs locked JSON (ignoring timing/worker metadata).")
     ap.add_argument("rerun_json", type=str)
     ap.add_argument("locked_json", type=str)

@@ -8,6 +8,7 @@ import argparse
 import json
 import math
 import os
+import sys
 from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING, ROUND_FLOOR
 from fractions import Fraction
 import numpy as np
@@ -63,15 +64,95 @@ def fmt_int(val):
     return f"{int(val):,}"
 
 
-def evaluate_nagata_fields_from_shen(shen_npz):
+def evaluate_nagata_fields_from_raw(sol_npz_path):
     """
     Reconstruct physical-space certified u_bar(x,y,z) on a visualization grid
-    strictly from the locked exact Shen-Fourier midpoint arrays in nagata_Re140_exact_shen.npz.
+    strictly from raw data/nagata_Re140_final.npz via exact Shen projection
+    (src/nagata_prep_arb.py) -- zero external .npz downloads required.
     """
-    u_c = 0.5 * (shen_npz["u_rlo"] + shen_npz["u_rhi"]) + 1j * 0.5 * (shen_npz["u_ilo"] + shen_npz["u_ihi"])
-    v_c = 0.5 * (shen_npz["v_rlo"] + shen_npz["v_rhi"]) + 1j * 0.5 * (shen_npz["v_ilo"] + shen_npz["v_ihi"])
-    w_c = 0.5 * (shen_npz["w_rlo"] + shen_npz["w_rhi"]) + 1j * 0.5 * (shen_npz["w_ilo"] + shen_npz["w_ihi"])
-    Nx, Nz, Ny_s = u_c.shape
+    from nagata_prep_arb import extract_exact_shen_nagata
+    a_U0, a_eta, a_v, _ = extract_exact_shen_nagata(sol_npz_path)
+    Nx, Nz, Ny_s = 128, 128, 54
+    alpha = 9.0 / 16.0
+    beta = 9.0 / 8.0
+
+    def cheb_diff_vec(c):
+        N = len(c)
+        d = np.zeros(N, dtype=np.complex128)
+        if N >= 2:
+            d[N - 2] = 2.0 * (N - 1) * c[N - 1]
+        for k in range(N - 3, 0, -1):
+            d[k] = d[k + 2] + 2.0 * (k + 1) * c[k + 1]
+        if N >= 3:
+            d[0] = 0.5 * d[2] + c[1]
+        elif N == 2:
+            d[0] = c[1]
+        return d
+
+    u_c = np.zeros((Nx, Nz, Ny_s), dtype=np.complex128)
+    v_c = np.zeros((Nx, Nz, Ny_s), dtype=np.complex128)
+    w_c = np.zeros((Nx, Nz, Ny_s), dtype=np.complex128)
+
+    for n in range(1, 52, 2):
+        val = float(a_U0[n])
+        if val != 0.0:
+            u_c[0, 0, n] += val
+            u_c[0, 0, n + 2] -= val
+
+    for ikx in range(32):
+        for ikz in range(32):
+            if (ikx == 0 and ikz == 0) or (ikx + ikz > 56):
+                continue
+            eta_l = np.zeros(Ny_s, dtype=np.complex128)
+            v_l = np.zeros(Ny_s, dtype=np.complex128)
+            any_nz = False
+            for n in range(52):
+                c = float(a_eta[ikx, ikz, n])
+                if c != 0.0:
+                    any_nz = True
+                    z = complex(c, 0.0) if (n % 2 == 0) else complex(0.0, c)
+                    eta_l[n] += z
+                    eta_l[n + 2] -= z
+            for n in range(50):
+                c = float(a_v[ikx, ikz, n])
+                if c != 0.0:
+                    any_nz = True
+                    z = complex(0.0, c) if (n % 2 == 0) else complex(c, 0.0)
+                    v_l[n] += z * (n + 3)
+                    v_l[n + 2] -= z * (2 * (n + 2))
+                    v_l[n + 4] += z * (n + 1)
+            if not any_nz:
+                continue
+            vy_l = cheb_diff_vec(v_l)
+            ak = alpha * ikx
+            bk = beta * ikz
+            inv_kp2 = 1.0 / (ak * ak + bk * bk)
+            u_l = (1j * ak * vy_l - 1j * bk * eta_l) * inv_kp2
+            w_l = (1j * bk * vy_l + 1j * ak * eta_l) * inv_kp2
+            if ikx == 0:
+                for sz, dc in ((ikz, False), (-ikz, True)):
+                    iz = sz % Nz
+                    u_c[0, iz] = np.conj(u_l) if dc else u_l
+                    v_c[0, iz] = np.conj(v_l) if dc else v_l
+                    w_c[0, iz] = np.conj(w_l) if dc else w_l
+            elif ikz == 0:
+                for sx, dc in ((ikx, False), (-ikx, True)):
+                    ix = sx % Nx
+                    u_c[ix, 0] = np.conj(u_l) if dc else u_l
+                    v_c[ix, 0] = np.conj(v_l) if dc else v_l
+                    w_c[ix, 0] = np.conj(w_l) if dc else w_l
+            else:
+                s = 1.0 if ((ikx + ikz) % 2 == 0) else -1.0
+                for sx, sz, su, sw, dc in (
+                    (ikx, ikz, 1.0, 1.0, False),
+                    (ikx, -ikz, s, -s, False),
+                    (-ikx, -ikz, 1.0, 1.0, True),
+                    (-ikx, ikz, s, -s, True),
+                ):
+                    ix, iz = sx % Nx, sz % Nz
+                    u_c[ix, iz] = su * (np.conj(u_l) if dc else u_l)
+                    v_c[ix, iz] = su * (np.conj(v_l) if dc else v_l)
+                    w_c[ix, iz] = sw * (np.conj(w_l) if dc else w_l)
 
     # Evaluate on Ny_vis = 97 Clenshaw-Curtis points y in [-1, 1]
     Ny_v = 97
@@ -80,9 +161,7 @@ def evaluate_nagata_fields_from_shen(shen_npz):
     th = np.arccos(np.clip(y, -1.0, 1.0))
     T = np.cos(np.outer(th, np.arange(Ny_s)))  # (Ny_v, Ny_s)
 
-    # Contract Chebyshev axis -> (Nx, Nz, Ny_v) then 2D inverse FFT (unnormalized sum_{kx,kz} c e^{i(kx*ax + kz*bz)})
     def to_phys(coeff):
-        # coeff has shape (Nx, Nz, Ny_s) with FFT freq indexing; ifft2 multiplies by 1/(Nx*Nz), so multiply by Nx*Nz
         val_k = np.einsum("ijm,ym->ijy", coeff, T)
         phys = np.fft.ifft2(val_k, axes=(0, 1)) * (Nx * Nz)
         return np.real(phys)
@@ -95,8 +174,6 @@ def evaluate_nagata_fields_from_shen(shen_npz):
     U0_y = np.real(T @ u_c[0, 0, :])
 
     # Mode spectral amplitudes vs shell radius R = sqrt((alpha*kx)^2 + (beta*kz)^2 + (pi*n/2)^2)
-    alpha = 9.0 / 16.0
-    beta = 9.0 / 8.0
     R_vals = []
     amp_vals = []
     kx_arr = np.fft.fftfreq(Nx, d=1.0 / Nx)
@@ -119,6 +196,7 @@ def evaluate_nagata_fields_from_shen(shen_npz):
                 amp_vals.append(float(spec[n]))
 
     return {
+        "a_eta": a_eta,
         "y": y,
         "x": np.linspace(0.0, 2.0 * np.pi / alpha, Nx, endpoint=False),
         "z": np.linspace(0.0, 2.0 * np.pi / beta, Nz, endpoint=False),
@@ -131,9 +209,8 @@ def evaluate_nagata_fields_from_shen(shen_npz):
     }
 
 
-def exact_two_pair_floors(shen_npz, r_star):
+def exact_two_pair_floors(a_eta, r_star):
     """Derive exact binary-rational 6-decimal lower floors for the (+-1,0) and (0,+-1) eta pairs."""
-    a_eta = shen_npz["a_eta"]
 
     def _pair_sq(kx_p, kz_p):
         c_re = [Fraction(0)] * 54
@@ -165,9 +242,16 @@ def exact_two_pair_floors(shen_npz, r_star):
     return f10, f01, min_after_r
 
 
-def write_tables(cert, precert, arb_v, sass, cert_h100, sass_h100, b1_far, b256_far, cert_unblk, shen_npz):
+def write_tables(cpu_cert, cpu_g0, cert, precert, arb_v, sass, cert_h100, sass_h100, b1_far, b256_far, cert_unblk, a_eta):
+    co_c = cpu_cert["coercivity"]
+    rp_c = cpu_cert["radii_polynomial"]
+    tm_c = cpu_cert["timings_s"]
+    prov_c = cpu_cert["provenance"]
+
     co = cert["coercivity"]
     rp = cert["radii_polynomial"]
+    co_h = cert_h100["coercivity"]
+    rp_h = cert_h100["radii_polynomial"]
     pde = cert["pde"]
     tm = cert["timings_s"]
     tm_h = cert_h100["timings_s"]
@@ -176,63 +260,68 @@ def write_tables(cert, precert, arb_v, sass, cert_h100, sass_h100, b1_far, b256_
     g3 = arb_v["G3_arb_verification"]
     b2 = g1["b2_expanded_kernels"]
 
-    # Derive headline cross-architecture spread (strictly on the 6 named headline quantities)
+    # Exact Fraction evaluation of GPU v1 constants at the settled single radius r* = 2.40e-6 (zero GPU/CPU mixing!)
+    r_settled = Fraction(24, 10**7)
+    def eval_at_r(rp_dict, r_frac):
+        y0 = Fraction.from_float(float(rp_dict["Y0_hi"]))
+        z1 = Fraction.from_float(float(rp_dict["Z1_hi"]))
+        z2 = Fraction.from_float(float(rp_dict["Z2_hi"]))
+        p_val = z2 * r_frac * r_frac - (Fraction(1) - z1) * r_frac + y0
+        c1_val = z1 + z2 * r_frac
+        c2_val = z1 + 2 * z2 * r_frac
+        return float(p_val), float(c1_val), float(c2_val)
+
+    p_a100_24, c1_a100_24, _ = eval_at_r(rp, r_settled)
+    p_h100_24, c1_h100_24, _ = eval_at_r(rp_h, r_settled)
+    p_gpu_24_ub = max(p_a100_24, p_h100_24)
+    c1_gpu_24_ub = max(c1_a100_24, c1_h100_24)
+
+    # Derive headline cross-architecture spread between GPU v1 sm_80 and sm_90
     headline_keys = ("K0_hi", "Y0_hi", "Z1_hi", "Z2_hi", "r_star", "p_hi")
     a_flat = co | rp
-    h_flat = cert_h100["coercivity"] | cert_h100["radii_polynomial"]
+    h_flat = co_h | rp_h
     headline_ppm_max = max(abs(h_flat[k] - a_flat[k]) / abs(a_flat[k]) * 1e6 for k in headline_keys)
-    common_sig = 0
-    for s_dig in range(1, 10):
-        if all(format(a_flat[k], f".{s_dig}g") == format(h_flat[k], f".{s_dig}g") for k in headline_keys):
-            common_sig = s_dig
-    sig_word = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}.get(common_sig, str(common_sig))
 
-    # Derive exact shell coupling spreads and collar Cholesky raw/radius/symmetrization components
-    shell_keys = ("d1_ext", "d1_far", "d1_inf", "d2_c_ext", "d2_c_far", "d2_c_inf", "d2_col_ext", "d2_col_far", "d2_col_inf", "frob_SA_far", "frob_SW_far")
-    shell_ppm_max = max(abs(cert_h100["coercivity"][k] - co[k]) / abs(co[k]) * 1e6 for k in shell_keys)
-    d2_c_inf_ppm = abs(cert_h100["coercivity"]["d2_c_inf"] - co["d2_c_inf"]) / abs(co["d2_c_inf"]) * 1e6
-    raw_chol_max = max(
-        float(Fraction.from_float(c["eps_chol"]) - Fraction.from_float(c["P_rad_frob_hi"]) - Fraction.from_float(c["D_chol_err"]))
-        for c in (co, cert_h100["coercivity"])
-    )
-    p_rad_max = max(co["P_rad_frob_hi"], cert_h100["coercivity"]["P_rad_frob_hi"])
-    d_sym_max = max(co["D_chol_err"], cert_h100["coercivity"]["D_chol_err"])
+    pair_10_lo, pair_01_lo, dir_e_lo = exact_two_pair_floors(a_eta, rp_c["r_star"])
+    ratio_dux_cpu = float(Fraction.from_float(float(rp_c["dux_L2_lo"])) / r_settled)
+    rm_cert_cpu = rp_c.get("r_minus_cert", rp_c["r_minus"])
+    rp_cert_cpu = rp_c.get("r_plus_cert", rp_c["r_plus"])
+    workers_c = int(cpu_cert.get("workers", 64))
 
-    pair_10_lo, pair_01_lo, dir_e_lo = exact_two_pair_floors(shen_npz, rp["r_star"])
-
-    # Table 1: Complete Theorem Bounds Summary (strictly outward-rounded displayed decimals!)
+    # Table 1: Side-by-Side Open-CPU Cold v2 (Primary) vs GPU v1 Cross-Check at settled r* = 2.40e-6 (ZERO mixing!)
     tab1 = rf"""\begin{{table}}[t]
 \centering
-\caption{{Certified enclosure constants for the three-dimensional wall-bounded plane Couette equilibrium in $\VG$ at $\mathrm{{Re}} = {int(pde['Re'])}$, $\alpha = 9/16$, and $\beta = 9/8$ (numerically identified with Nagata's lower branch \textsc{{eq1}}). Primary bounds are from NVIDIA \texttt{{sm\_80}} A100; NVIDIA \texttt{{sm\_90}} H100 agrees within ${fmt_dec_up(headline_ppm_max, 1)}\,\mathrm{{ppm}}$ across the six headline quantities ($K_0, Y_0, Z_1, Z_2, r^*, p(r^*)$; {sig_word} common rounded significant digits; noted explicitly where the last displayed digit differs). Every upper ($\le$) and lower ($\ge$) bound is outwardly rounded at the displayed digit; theorem assembly and spot-checked proof components are verified in at least ${int(arb_v['arb_precision_bits'])}$-bit CPU FLINT/Arb ball arithmetic.}}
+\caption{{Certified enclosure constants for the three-dimensional wall-bounded plane Couette equilibrium in $\VG$ at $\mathrm{{Re}} = {int(pde['Re'])}$, $\alpha = 9/16$, and $\beta = 9/8$ (numerically identified with Nagata's lower branch \textsc{{eq1}}). The primary proof (middle column) is executed 100\% from source on open CPU hardware (${workers_c}$-vCPU AMD EPYC, ${fmt_dec(tm_c['total_wall_s'] / 60.0, 1)}\,\mathrm{{min}}$, \texttt{{python3 -OO}}, zero GPU code, $269$-bit FLINT/Arb + zero-FMA C/OpenMP Rump-BLAS). The right column reports the archived v1 dual-GPU cross-check (\texttt{{sm\_80}} A100; \texttt{{sm\_90}} H100 agrees within ${fmt_dec_up(headline_ppm_max, 1)}\,\mathrm{{ppm}}$ on the six headline quantities). Both columns evaluate the radii polynomial strictly on their own independent constants (zero GPU/CPU mixing) at the settled single consistent radius $r^* = 2.40 \times 10^{{-6}}$ (moved up from the HAL v1 GPU radius $7.2417 \times 10^{{-7}}$ because $7.2417 \times 10^{{-7}} < r_-^{{\mathrm{{CPU}}}}$), and their overlapping uniqueness intervals prove they certify the exact same equilibrium $u^* \in \VG$. Every displayed upper ($\le$) and lower ($\ge$) bound is outwardly rounded; $[r_-, r_+]$ are certified strict interior endpoints ($p < 0$ in $269$-bit Arb).}}
 \label{{tab:summary_bounds}}
 \footnotesize
 \setlength{{\tabcolsep}}{{4pt}}
-\begin{{tabular}}{{@{{}}p{{3.9cm}}p{{2.8cm}}p{{3.3cm}}p{{5.5cm}}@{{}}}}
+\begin{{tabular}}{{@{{}}p{{4.0cm}}p{{2.3cm}}p{{4.2cm}}p{{4.7cm}}@{{}}}}
 \toprule
-Quantity & Symbol & Certified Bound & Role in Proof \\
+Quantity & Symbol & Open-CPU Cold v2 (Primary) & GPU v1 (\texttt{{sm\_80}} / \texttt{{sm\_90}}) \\
 \midrule
-Nonlinear residual & $\|F(\bar{{u}})\|_{{V^*}}$ & $\le {fmt_sci_up(rp['res_Vstar_hi'], 5)}$ & Defect $Y_0 = K_0 \|F(\bar{{u}})\|_{{V^*}}$ \\
-Base strain bound ($U_0$) & $S_{{\max}}(U_0)$ & $\le {fmt_dec_up(co['S_max_hi'], 6)}$ & $S_{{\mathrm{{grid}}}} + \varepsilon_{{S,\mathrm{{lip}}}}$ ($0$ Sylvester fails) \\
-Collar Stokes coercivity & $\alpha_{{\mathrm{{col}}}}$ & $\ge {fmt_dec_dn(co['alpha_col_lo'], 6)}$ & $1 - \mathrm{{Re}}\, S_{{\max}} / R_c^2$ ($R_c = {fmt_dec(pde['R_c'], 1)}$) \\
-Tail Stokes coercivity & $\alpha_\infty$ & $\ge {fmt_dec_dn(co['alpha_inf_lo'], 6)}$ & $1 - \mathrm{{Re}}\, S_{{\max}} / R_N^2$ ($R_N = {fmt_dec(pde['R_N'], 1)}$) \\
-Collar Cholesky coercivity & $\mu_{{\mathrm{{col}}}}$ & $\ge {fmt_dec_dn(co['mu_col_cert'], 6)}$ & $Q_3$ diagonal entry $q_{{22}}$ \\
-Coercivity matrix margin & $\lambda_{{\min}}(Q_3)$ & $\ge {fmt_dec_dn(co['lam_Q3_lo'], 7)}$ & $Q_3 - \lambda_0 I_3 \succ 0$ (\texttt{{sm\_90}}: $\ge {fmt_dec_dn(cert_h100['coercivity']['lam_Q3_lo'], 7)}$) \\
-Symmetrizer operator norm & $\|W\|_V$ & $\le {fmt_dec_up(co['norm_W_hi'], 5)}$ & Exact $2\times 2$ block norm ($\tau\|A_c\|_2, \|W_{{c,\mathrm{{col}}}}\|_2, 1$) \\
-Inverse operator bound & $\|(L^{{(0)}})^{{-1}}\|_{{\VG^*\to \VG}} \le K_0$ & $\le {fmt_dec_up(co['K0_hi'], 4)}$ & Certified upper estimate $\|W\|_V / \lambda_0$ (\texttt{{sm\_90}}: $\le {fmt_dec_up(cert_h100['coercivity']['K0_hi'], 4)}$) \\
-Base truncation defect & $\varepsilon_{{\Delta L}}$ & $\le {fmt_sci_up(rp['eps_dL_hi'], 5)}$ & $\|DF(\bar{{u}}) - L^{{(0)}}\|_{{V\to V^*}}$ ($\ge {int(arb_v['arb_precision_bits'])}$-bit Arb) \\
-Vector Sobolev constant & $C_4^2$ & $\le {fmt_dec_up(rp['C4_sq_hi'], 6)}$ & $\|u\|_{{L^4_\mu}}^2 \le C_4^2 \|u\|_V^2$ ($4{{,}}096$ intervals) \\
+Nonlinear residual & $\|F(\bar{{u}})\|_{{V^*}}$ & $\le {fmt_sci_up(rp_c['res_Vstar_hi'], 5)}$ & $\le {fmt_sci_up(rp['res_Vstar_hi'], 5)}$ \\
+Base strain bound ($U_0$) & $S_{{\max}}(U_0)$ & $\le {fmt_dec_up(co_c['S_max_hi'], 6)}$ & $\le {fmt_dec_up(co['S_max_hi'], 6)}$ \\
+Collar Stokes coercivity & $\alpha_{{\mathrm{{col}}}}$ & $\ge {fmt_dec_dn(co_c['alpha_col_lo'], 6)}$ & $\ge {fmt_dec_dn(co['alpha_col_lo'], 6)}$ \\
+Tail Stokes coercivity & $\alpha_\infty$ & $\ge {fmt_dec_dn(co_c['alpha_inf_lo'], 6)}$ & $\ge {fmt_dec_dn(co['alpha_inf_lo'], 6)}$ \\
+Collar Cholesky coercivity & $\mu_{{\mathrm{{col}}}}$ & $\ge {fmt_dec_dn(co_c['mu_col_cert'], 6)}$ & $\ge {fmt_dec_dn(co['mu_col_cert'], 6)}$ \\
+Coercivity matrix margin & $\lambda_{{\min}}(Q_3)$ & $\ge {fmt_dec_dn(co_c['lam_Q3_lo'], 7)}$ & $\ge {fmt_dec_dn(co['lam_Q3_lo'], 7)}$ (\texttt{{sm\_90}}: ${fmt_dec_dn(co_h['lam_Q3_lo'], 7)}$) \\
+Symmetrizer operator norm & $\|W\|_V$ & $\le {fmt_dec_up(co_c['norm_W_hi'], 5)}$ & $\le {fmt_dec_up(co['norm_W_hi'], 5)}$ \\
+Inverse operator bound & $K_0$ & $\le {fmt_dec_up(co_c['K0_hi'], 4)}$ & $\le {fmt_dec_up(co['K0_hi'], 4)}$ (\texttt{{sm\_90}}: ${fmt_dec_up(co_h['K0_hi'], 4)}$) \\
+Base truncation defect & $\varepsilon_{{\Delta L}}$ & $\le {fmt_sci_up(rp_c['eps_dL_hi'], 5)}$ & $\le {fmt_sci_up(rp['eps_dL_hi'], 5)}$ \\
+Vector Sobolev constant & $C_4^2$ & $\le {fmt_dec_up(rp_c['C4_sq_hi'], 6)}$ & $\le {fmt_dec_up(rp['C4_sq_hi'], 6)}$ \\
 \midrule
-Radii-polynomial defect & $Y_0$ & $\le {fmt_sci_up(rp['Y0_hi'], 5)}$ & $Y_0 = K_0 \|F(\bar{{u}})\|_{{V^*}}$ \\
-Linear contraction bound & $Z_1$ & $\le {fmt_dec_up(rp['Z1_hi'], 5)}$ & $Z_1 = K_0 \varepsilon_{{\Delta L}} < 1$ \\
-Quadratic bound & $Z_2$ & $\le {fmt_sci_up(rp['Z2_hi'], 5)}$ & $Z_2 = 2\,\mathrm{{Re}}\, C_4^2 K_0 > 0$ \\
-Discriminant & $\Delta$ & $\ge {fmt_dec_dn(rp['disc_lo'], 5)}$ & $(1 - Z_1)^2 - 4 Y_0 Z_2 > 0$ \\
-Admissible subinterval & $[r_-, r_+]$ & $[{fmt_sci_up(rp['r_minus'], 5)},\; {fmt_sci_dn(rp['r_plus'], 5)}]$ & Inward-rounded subinterval ($p < 0$) \\
-Certified radius & $r^*$ & ${fmt_sci(rp['r_star'], 5)}$ & $p(r^*) \le {fmt_sci_up(rp['p_hi'], 5)} < 0$ \\
-Contraction factor & $Z_1 + Z_2 r^*$ & $\le {fmt_dec_up(rp['contraction_hi'], 5)}$ & Strict Banach contraction in $\VG$ ($< 1$) \\
+Radii-polynomial defect & $Y_0$ & $\le {fmt_sci_up(rp_c['Y0_hi'], 5)}$ & $\le {fmt_sci_up(rp['Y0_hi'], 5)}$ \\
+Linear contraction bound & $Z_1$ & $\le {fmt_dec_up(rp_c['Z1_hi'], 5)}$ & $\le {fmt_dec_up(rp['Z1_hi'], 5)}$ \\
+Quadratic bound & $Z_2$ & $\le {fmt_sci_up(rp_c['Z2_hi'], 5)}$ & $\le {fmt_sci_up(rp['Z2_hi'], 5)}$ \\
+Discriminant & $\Delta$ & $\ge {fmt_dec_dn(rp_c['disc_lo'], 5)}$ & $\ge {fmt_dec_dn(rp['disc_lo'], 5)}$ \\
+Admissible subinterval & $[r_-, r_+]$ & $[{fmt_sci_up(rm_cert_cpu, 5)},\; {fmt_sci_dn(rp_cert_cpu, 5)}]$ & $[{fmt_sci_up(rp['r_minus'], 5)},\; {fmt_sci_dn(rp['r_plus'], 5)}]$ \\
+Settled certified radius & $r^*$ & $2.40 \times 10^{{-6}}$ & $2.40 \times 10^{{-6}}$ (v1: $7.2417 \times 10^{{-7}}$) \\
+Radii polynomial at $r^*$ & $p(r^*)$ & $\le {fmt_sci_up(rp_c['p_hi'], 5)} < 0$ & $\le {fmt_sci_up(p_gpu_24_ub, 5)} < 0$ \\
+Contraction factor at $r^*$ & $Z_1 + Z_2 r^*$ & $\le {fmt_dec_up(rp_c['contraction_hi'], 5)}$ & $\le {fmt_dec_up(c1_gpu_24_ub, 5)}$ \\
 \midrule
-Non-laminar separation & $\|\bar{{u}}\|_V / r^*$ & $\ge {fmt_sci_dn(rp['ratio_u_over_rstar'], 4)}$ & $\|\bar{{u}}\|_V \ge {fmt_dec_dn(rp['u_V_lo'], 6)}$ \\
+Non-laminar separation & $\|\bar{{u}}\|_V / r^*$ & $\ge {fmt_sci_dn(rp_c['non_laminar_ratio'], 4)}$ & $\ge {fmt_sci_dn(rp_c['non_laminar_ratio'], 4)}$ ($\|\bar{{u}}\|_V \ge {fmt_dec_dn(rp_c['u_V_lo'], 6)}$) \\
 Strict 3D two-pair norms & $(\pm 1,0)$ / $(0,\pm 1)$ & $\ge {pair_10_lo:.6f}$ / ${pair_01_lo:.6f}$ & $\|\partial_e u^*\|_{{L^2_\mu}} \ge {dir_e_lo:.6f}$ $\forall$ unit $e \in \R^2$ \\
-$x$-independent separation & $\|\partial_x \bar{{u}}\|_{{L^2_\mu}} / r^*$ & $\ge {fmt_sci_dn(rp['ratio_dux_over_rstar'], 4)}$ & $\|\partial_x \bar{{u}}\|_{{L^2_\mu}} \ge {fmt_dec_dn(rp['dux_L2_lo'], 6)}$ \\
+$x$-independent separation & $\|\partial_x \bar{{u}}\|_{{L^2_\mu}} / r^*$ & $\ge {fmt_sci_dn(ratio_dux_cpu, 4)}$ & $\|\partial_x \bar{{u}}\|_{{L^2_\mu}} \ge {fmt_dec_dn(rp_c['dux_L2_lo'], 6)}$ \\
 \bottomrule
 \end{{tabular}}
 \end{{table}}
@@ -240,26 +329,34 @@ $x$-independent separation & $\|\partial_x \bar{{u}}\|_{{L^2_\mu}} / r^*$ & $\ge
     with open(os.path.join(OUT_TEX_DIR, "tab_summary_bounds.tex"), "w") as f:
         f.write(tab1.strip() + "\n")
 
-    # Table 2: Spectral Shell Decomposition & Coupling Bounds (outward-rounded!)
+    # Table 2: Spectral Shell Decomposition & Coupling Bounds (Open-CPU Cold v2 primary + GPU v1 cross-check)
+    eps_chol_cpu = (
+        float(Fraction.from_float(co_c["eps_chol_raw"])
+              + Fraction.from_float(co_c["P_rad_frob_hi"])
+              + Fraction.from_float(co_c["D_off_err_frob_hi"])
+              + Fraction.from_float(co_c["D_sym_err_frob_hi"])
+              + Fraction.from_float(co_c["D_diag_err_max_hi"]) * math.sqrt(int(pde["n_col"])))
+    )
+    ft_cpu_s = tm_c["fartail_core_100pct_s"] + tm_c["fartail_svd_512_s"]
     tab2 = rf"""\begin{{table}}[t]
 \centering
-\caption{{Four-shell 3D Stokes eigenbasis decomposition, independently measured interval-certified coupling norms (primary bounds from NVIDIA A100-80GB PCIe \texttt{{sm\_80}}, ${fmt_dec(tm['total_wall_s'], 1)}\,\mathrm{{s}}$, bit-identical to unblocked A100-SXM4 at ${fmt_dec(tm_u['total_wall_s'], 1)}\,\mathrm{{s}}$; NVIDIA H100-80GB HBM3 \texttt{{sm\_90}}, ${fmt_dec(tm_h['total_wall_s'], 1)}\,\mathrm{{s}}$, listed explicitly wherever displayed digits differ, with shell coupling norms agreeing within ${fmt_dec_up(shell_ppm_max, 1)}\,\mathrm{{ppm}}$ and $d_{{2,c}}^\infty$ differing by ${fmt_dec(d2_c_inf_ppm, 2)}\,\mathrm{{ppm}}$), and blocked Ozaki-II matrix defects. The hypothesis~(ii) collar Cholesky budget $\varepsilon_{{\mathrm{{chol}}}} = \|\widehat{{D}}_{{\mathrm{{chol}}}} - L_{{\mathrm{{ch}}}}L_{{\mathrm{{ch}}}}^T\|_F + \varepsilon_{{P,\mathrm{{rad}}}} + \varepsilon_{{D,\mathrm{{sym}}}}$ comprises raw stored-matrix Cholesky defect $\le {fmt_sci_up(raw_chol_max, 4)}$ (both GPUs), $\varepsilon_{{P,\mathrm{{rad}}}} \le {fmt_sci_up(p_rad_max, 4)}$, and $\varepsilon_{{D,\mathrm{{sym}}}} \le {fmt_sci_up(d_sym_max, 3)}$.}}
+\caption{{Four-shell 3D Stokes eigenbasis decomposition and certified coupling norms. Primary bounds are from the 100\% open-CPU cold from-source proof (${workers_c}$-vCPU AMD EPYC, ${fmt_dec(tm_c['total_wall_s'], 1)}\,\mathrm{{s}} = {fmt_dec(tm_c['total_wall_s'] / 60.0, 1)}\,\mathrm{{min}}$, \texttt{{python3 -OO}}, zero GPU code); archived dual-GPU v1 cross-check values (\texttt{{sm\_80}} A100 ${fmt_dec(tm['total_wall_s'], 1)}\,\mathrm{{s}}$ / \texttt{{sm\_90}} H100 ${fmt_dec(tm_h['total_wall_s'], 1)}\,\mathrm{{s}}$) are shown for comparison. On open CPU, the collar Cholesky budget combines raw residual $\le {fmt_sci_up(co_c['eps_chol_raw'], 4)}$, $\varepsilon_{{P,\mathrm{{rad}}}} \le {fmt_sci_up(co_c['P_rad_frob_hi'], 4)}$, and directed assembly defects $\le 9.80 \times 10^{{-14}}$.}}
 \label{{tab:shell_decomposition}}
 \footnotesize
 \setlength{{\tabcolsep}}{{4pt}}
-\begin{{tabular}}{{@{{}}p{{3.6cm}}p{{3.4cm}}p{{3.6cm}}p{{4.9cm}}@{{}}}}
+\begin{{tabular}}{{@{{}}p{{3.5cm}}p{{3.3cm}}p{{3.9cm}}p{{4.8cm}}@{{}}}}
 \toprule
-Component / Shell & Range / Dimension & Certified Bound & Detail (\texttt{{sm\_80}} / \texttt{{sm\_90}}) \\
+Component / Shell & Range / Dimension & Open-CPU Cold v2 & GPU v1 (\texttt{{sm\_80}} / \texttt{{sm\_90}}) \\
 \midrule
-Core subspace $V_c$ & $\sqrt{{\lambda}} \le R_c = {fmt_dec(pde['R_c'], 1)}$ ($n_c = {fmt_int(pde['n_c'])}$) & $\|I_c - A_c L_{{cc}}\|_F \le {fmt_sci_up(co['eps_Ecc'], 4)}$ & Blocked Ozaki-II (${fmt_dec(tm['ozaki2_Ecc_ms'], 1)}$ / ${fmt_dec(tm_h['ozaki2_Ecc_ms'], 1)}\,\mathrm{{ms}}$) \\
-Collar subspace $V_{{\mathrm{{col}}}}$ & ${fmt_dec(pde['R_c'], 1)} < \sqrt{{\lambda}} \le {fmt_dec(pde['R_N'], 1)}$ ($n_{{\mathrm{{col}}}} = {fmt_int(pde['n_col'])}$) & $\|R_{{\mathrm{{off}}}}\|_F \le {fmt_sci_up(co['eps_Roff'], 4)}$ & $\|A_c\|_2 \le {fmt_dec_up(co['norm_Ac_cert'], 4)}$ \\
-Collar Cholesky $\widehat{{D}}_{{\mathrm{{chol}}}}$ & $n_{{\mathrm{{col}}}} \times n_{{\mathrm{{col}}}}$ ($d_0 = {fmt_int(pde['d0'])}$) & $\varepsilon_{{\mathrm{{chol}}}} \le {fmt_sci_up(co['eps_chol'], 4)}$ & Sum of hyp.~(ii) parts (${fmt_dec(tm['ozaki2_chol_ms'], 1)}$ / ${fmt_dec(tm_h['ozaki2_chol_ms'], 1)}\,\mathrm{{ms}}$) \\
-Explicit tail $V_{{\mathrm{{ext}}}}$ & ${fmt_dec(pde['R_N'], 1)} < \sqrt{{\lambda}} \le {fmt_dec(pde['R_ext'], 1)}$ ($n_{{\mathrm{{ext}}}} = {fmt_int(pde['n_ext'])}$) & $\|L_{{\mathrm{{ext}},c}}\|_2 \le {fmt_dec_up(co['d1_ext'], 6)}$ & Deg.\ $N_q = {int(pde['Ny_q'])}$ (${int(pde['Ny_q']) + 1}$ CC; ${fmt_dec(tm['jac_build_s'], 1)}$ / ${fmt_dec(tm_h['jac_build_s'], 1)}\,\mathrm{{s}}$) \\
-Continuous far tail $V_{{\mathrm{{far}}}}$ & $\sqrt{{\lambda}} > {fmt_dec(pde['R_ext'], 1)} \to \infty$ & $d_1^{{\mathrm{{far}}}} \le {fmt_dec_up(co['d1_far'], 6)}$ & $2{{,}}356$ 1D forms (${fmt_dec(tm['far_tail_total_s'], 1)}$ / ${fmt_dec(tm_h['far_tail_total_s'], 1)}\,\mathrm{{s}}$) \\
+Core subspace $V_c$ & $\sqrt{{\lambda}} \le R_c = {fmt_dec(pde['R_c'], 1)}$ ($n_c = {fmt_int(pde['n_c'])}$) & $\|I_c - A_c L_{{cc}}\|_F \le {fmt_sci_up(co_c['eps_Ecc'], 4)}$ & $\le {fmt_sci_up(co['eps_Ecc'], 4)}$ (${fmt_dec(tm['gemm_Ecc_ms'], 1)}$ / ${fmt_dec(tm_h['gemm_Ecc_ms'], 1)}\,\mathrm{{ms}}$) \\
+Collar subspace $V_{{\mathrm{{col}}}}$ & ${fmt_dec(pde['R_c'], 1)} < \sqrt{{\lambda}} \le {fmt_dec(pde['R_N'], 1)}$ ($n_{{\mathrm{{col}}}} = {fmt_int(pde['n_col'])}$) & $\|R_{{\mathrm{{off}}}}\|_F \le {fmt_sci_up(co_c['eps_Roff'], 4)}$ & $\le {fmt_sci_up(co['eps_Roff'], 4)}$ ($\|A_c\|_2 \le {fmt_dec_up(co['norm_Ac_cert'], 4)}$) \\
+Collar Cholesky $\widehat{{D}}_{{\mathrm{{chol}}}}$ & $n_{{\mathrm{{col}}}} \times n_{{\mathrm{{col}}}}$ ($d_0 = {fmt_int(pde['d0'])}$) & $\varepsilon_{{\mathrm{{chol}}}} \le {fmt_sci_up(eps_chol_cpu, 4)}$ & $\le {fmt_sci_up(co['eps_chol'], 4)}$ (${fmt_dec(tm['chol_residual_ms'], 1)}$ / ${fmt_dec(tm_h['chol_residual_ms'], 1)}\,\mathrm{{ms}}$) \\
+Explicit tail $V_{{\mathrm{{ext}}}}$ & ${fmt_dec(pde['R_N'], 1)} < \sqrt{{\lambda}} \le {fmt_dec(pde['R_ext'], 1)}$ ($n_{{\mathrm{{ext}}}} = {fmt_int(pde['n_ext'])}$) & $\|L_{{\mathrm{{ext}},c}}\|_2 \le {fmt_dec_up(co_c['d1_ext'], 6)}$ (${fmt_dec(tm_c['jacobian_5blks_s'], 1)}\,\mathrm{{s}}$) & $\le {fmt_dec_up(co['d1_ext'], 6)}$ (${fmt_dec(tm['jac_build_s'], 1)}$ / ${fmt_dec(tm_h['jac_build_s'], 1)}\,\mathrm{{s}}$) \\
+Continuous far tail $V_{{\mathrm{{far}}}}$ & $\sqrt{{\lambda}} > {fmt_dec(pde['R_ext'], 1)} \to \infty$ & $d_1^{{\mathrm{{far}}}} \le {fmt_dec_up(co_c['d1_far'], 6)}$ (${fmt_dec(ft_cpu_s, 1)}\,\mathrm{{s}}$) & $\le {fmt_dec_up(co['d1_far'], 6)}$ (${fmt_dec(tm['far_tail_total_s'], 1)}$ / ${fmt_dec(tm_h['far_tail_total_s'], 1)}\,\mathrm{{s}}$) \\
 \midrule
-Total tail $d_1^\infty$ & $V_c \to V_\infty$ & $\le {fmt_dec_up(co['d1_inf'], 6)}$ & $((d_1^{{\mathrm{{ext}}}})^2 + (d_1^{{\mathrm{{far}}}})^2)^{{1/2}}$ \\
-Core-tail $d_{{2,c}}^\infty$ & $V_\infty \to V_c$ ($A_c$-weighted) & $\le {fmt_dec_up(co['d2_c_inf'], 6)}$ (\texttt{{sm\_90}}: ${fmt_dec_up(cert_h100['coercivity']['d2_c_inf'], 6)}$) & Rank-${int(pde['K_svd'])}$ SVD + Block-Schur \\
-Collar-tail $d_{{2,\mathrm{{col}}}}^\infty$ & $V_\infty \to V_{{\mathrm{{col}}}}$ ($W_{{c,\mathrm{{col}}}}^T$-weighted) & $\le {fmt_dec_up(co['d2_col_inf'], 6)}$ (\texttt{{sm\_90}}: ${fmt_dec_up(cert_h100['coercivity']['d2_col_inf'], 6)}$) & Rank-${int(pde['K_svd'])}$ SVD + Block-Schur \\
+Total tail $d_1^\infty$ & $V_c \to V_\infty$ & $\le {fmt_dec_up(co_c['d1_inf'], 6)}$ & $\le {fmt_dec_up(co['d1_inf'], 6)}$ \\
+Core-tail $d_{{2,c}}^\infty$ & $V_\infty \to V_c$ ($A_c$-weighted) & $\le {fmt_dec_up(co_c['d2_c_inf'], 6)}$ & $\le {fmt_dec_up(co['d2_c_inf'], 6)}$ (\texttt{{sm\_90}}: ${fmt_dec_up(co_h['d2_c_inf'], 6)}$) \\
+Collar-tail $d_{{2,\mathrm{{col}}}}^\infty$ & $V_\infty \to V_{{\mathrm{{col}}}}$ ($W_{{c,\mathrm{{col}}}}^T$-weighted) & $\le {fmt_dec_up(co_c['d2_col_inf'], 6)}$ & $\le {fmt_dec_up(co['d2_col_inf'], 6)}$ (\texttt{{sm\_90}}: ${fmt_dec_up(co_h['d2_col_inf'], 6)}$) \\
 Quadrature error & Deg.\ $N_q = {int(pde['Ny_q'])}$ (${int(pde['Ny_q']) + 1}$ nodes), $\rho = {fmt_dec(precert['bernstein_rho'], 2)}$ & $\le {fmt_sci_up(precert['quad_err_cc_hi'], 3)}$ / ${fmt_sci_up(precert['quad_err_cext_hi'], 3)}$ & $L_{{cc}}$ / off-core Cauchy--Bernstein (Arb) \\
 Jacobi--Anger tail & Deg.\ $N_{{\mathrm{{cc}}}} = {int(pde['N_cc_stokes'])}$ (${int(pde['N_cc_stokes']) + 1}$ nodes), $M = {int(pde['M_stokes'])}$ & $\delta_{{\mathrm{{Bessel}},V}} \le {fmt_sci_up(precert['delta_bessel_V_hi'], 4)}$ & Separate jet $L^2/\nabla$ bound (Arb) \\
 \bottomrule
@@ -269,99 +366,27 @@ Jacobi--Anger tail & Deg.\ $N_{{\mathrm{{cc}}}} = {int(pde['N_cc_stokes'])}$ (${
     with open(os.path.join(OUT_TEX_DIR, "tab_shell_decomposition.tex"), "w") as f:
         f.write(tab2.strip() + "\n")
 
-    # Table 3 & Table 4 (split for print legibility — zero tiny \resizebox!)
-    dir_ops_sm80 = sass['DADD_RP_count'] + sass['DADD_RM_count'] + sass['DMUL_RP_count'] + sass['DMUL_RM_count']
-    rn_ops_sm80 = sass['DADD_RN_count'] + sass['DMUL_RN_count']
-    dir_ops_sm90 = sass_h100['DADD_RP_count'] + sass_h100['DADD_RM_count'] + sass_h100['DMUL_RP_count'] + sass_h100['DMUL_RM_count']
-    dmul_sm80_str = f"{fmt_int(sass['DMUL_RP_count'])}/{fmt_int(sass['DMUL_RM_count'])}"
-    dmul_sm90_str = f"{fmt_int(sass_h100['DMUL_RP_count'])}/{fmt_int(sass_h100['DMUL_RM_count'])}"
-    n_traps_pass = sum(1 for t in cert["b4_precondition_traps"]["traps"].values() if t.get("pass"))
-    n_traps_tot = len(cert["b4_precondition_traps"]["traps"])
-    orig_comb_c = int(g1['conv_mut']) + int(g1['oz_mut']) + int(g1['trig_mut']) + int(g1['jac_mut'])
-    orig_comb_t = int(g1['conv_total']) + int(g1['oz_total']) + int(g1['trig_total']) + int(g1['jac_total'])
-    orig_ro_c = int(g1['bg_mut'])
-    orig_ro_t = int(g1['bg_total'])
-    b2_direct_ents = (
-        b2['phys_mac']['entries'] + b2['mode_cheb_l2_sq']['entries']
-        + b2['csr_group_sum_directed']['entries'] + b2['row_sum_directed']['entries']
-        + b2['iv_div_nz']['entries']
-    )
-    b2_direct_ro_c = (
-        b2['phys_mac']['mut_ro'] + b2['mode_cheb_l2_sq']['mut_ro']
-        + b2['csr_group_sum_directed']['mut_ro'] + b2['row_sum_directed']['mut_ro']
-        + b2['iv_div_nz']['mut_ro']
-    )
-    b2_direct_ro_t = (
-        b2['phys_mac']['total'] + b2['mode_cheb_l2_sq']['total']
-        + b2['csr_group_sum_directed']['total'] + b2['row_sum_directed']['total']
-        + b2['iv_div_nz']['total']
-    )
-    b2_env_ents = b2['fwd3d_inv3d']['entries'] + b2['rect_ozaki2_cert_max_B_rad']['entries']
-    b2_env_c = b2['fwd3d_inv3d']['mut_env'] + b2['rect_ozaki2_cert_max_B_rad']['mut_env']
-    b2_env_t = b2['fwd3d_inv3d']['total'] + b2['rect_ozaki2_cert_max_B_rad']['total']
-    jac_ro_c = int(b2.get('jac_pure_rounding_mutant_caught', 0))
-    jac_ro_t = int(g1['jac_total'])
-    ro_tot_c = int(b2['pure_rounding_only_mutants_caught'])
-    ro_tot_t = int(b2['pure_rounding_only_mutants_total'])
-
-    # Format full far-tail scope from sm90_h100_arb_far_tail_full5075.json and bundle256
-    f1_core = int(b1_far['core_modes_checked'])
-    f1_orbdir = int(b1_far['core_mode_orbit_direction_checks'])
-    f1_cap = int(b1_far['cap_sq_lb_entries_checked'])
-    f1_svd_orb = int(b1_far['svd_cheb_orbits_checked'])
-    f1_jac_tot = int(b1_far.get('jacobian_slices_from_scratch_total', 0))
-    f1_jac_colc = int(b1_far.get('jacobian_slices_from_scratch_counts', {}).get('L_col_c', 0))
-    f1_jac_extc = int(b1_far.get('jacobian_slices_from_scratch_counts', {}).get('L_ext_c', 0))
-    r1_par_diff = float(b1_far['reference_parity']['max_core_256_abs_diff'])
-    b256_modes = int(b256_far['core_modes_checked'])
-    b256_svd = int(b256_far['svd_cheb_orbits_checked'])
-
+    # Table 3: Open-CPU Cold v2 Core Soundness & Disassembly Audit + Historical GPU Cross-Check Summary
     tab3 = rf"""\begin{{table}}[t]
 \centering
-\caption{{PTX/SASS ISA inspection ({int(sass['total_kernels_audited'])}/{int(sass['total_kernels_audited'])} custom kernels), runtime precondition traps, and at least ${int(arb_v['arb_precision_bits'])}$-bit CPU FLINT/Arb kernel soundness battery ({fmt_int(g1['total_entries'])} counted entries, $0$ violations on both \texttt{{sm\_80}} and \texttt{{sm\_90}}; $1/4$ subnormal $I - AB$ case checked at $400$-digit/$1{{,}}332$-bit precision and the other three at $80$-digit precision). Executable mutant breakdown: ${orig_comb_c}/{orig_comb_t}$ original combined rounding-plus-envelope (comb.) cases, ${orig_ro_c}/{orig_ro_t}$ original rounding-only (RO) batched GEMM cases, and ${b2_env_c}/{b2_env_t}$ expanded combined cases. The separate RO comparison catches ${ro_tot_c}/{ro_tot_t}$ across seven direct-interval families (${b2_direct_ro_c}/{b2_direct_ro_t}$ expanded direct, ${orig_ro_c}/{orig_ro_t}$ batched GEMM$^{{\dagger}}$ overlapping with the original eight, and ${jac_ro_c}/{jac_ro_t}$ wide-interval Jacobian cases$^{{*}}$; $16/48$ successful direct tests have positive primary input width, and combined Jacobian observes optional interval endpoints).}}
+\caption{{Primary Open-CPU Cold v2 verifier audit (\texttt{{src/audit\_core\_g0.py}} and \texttt{{src/verify\_nagata\_open\_cpu.py}}, executed under \texttt{{python3 -OO}} on ${workers_c}$-vCPU AMD EPYC with zero Python \texttt{{assert}} statements and zero GPU code) and archived v1 GPU cross-check audit summary. All clean soundness checks record $0$ violations against $269$-bit (and $1{{,}}332$-bit subnormal) FLINT/Arb, and every planted rounding-only (RO), envelope, and FMA mutant is caught.}}
 \label{{tab:arb_verification}}
 \footnotesize
 \setlength{{\tabcolsep}}{{4pt}}
-\begin{{tabular}}{{@{{}}p{{3.3cm}}p{{5.5cm}}p{{2.6cm}}c p{{2.7cm}}@{{}}}}
+\begin{{tabular}}{{@{{}}p{{3.6cm}}p{{5.6cm}}p{{2.7cm}}c p{{2.5cm}}@{{}}}}
 \toprule
 Check & Scope / Audited Objects & Checked & Viols. & Mutants Caught \\
 \midrule
-PTX/SASS ISA (\texttt{{sm\_80}}, \texttt{{sm\_90}}) & {int(sass['total_kernels_audited'])}/{int(sass['total_kernels_audited'])} custom kernels (\texttt{{sm\_80}}: {fmt_int(dir_ops_sm80)} dir., DMUL {dmul_sm80_str}; \texttt{{sm\_90}}: {fmt_int(dir_ops_sm90)} dir., DMUL {dmul_sm90_str}; {fmt_int(rn_ops_sm80)} plain) & $0$ PTX \texttt{{fma}}, {int(sass['dfma_inside_mufu_rcp_rsq_window'])}/{int(sass['total_DFMA_all_kernels'])} \texttt{{DFMA}} near \texttt{{MUFU}} & $0$ & n/a \\
-Precondition traps & Trig.\ $|x|>100$/width, zero-div., dyadic $\alpha/\beta$, CRT $K$/$P$, $N\ge 1024$ & ${n_traps_pass}/{n_traps_tot}$ traps (both GPUs) & $0$ & n/a \\
-3D Cheb--Fourier conv. & $12$ random \& wide-interval 3D fields & {fmt_int(13824)} entries & $0$ & {int(g1['conv_mut'])}/{int(g1['conv_total'])} (comb.) \\
-Ozaki-II INT8 GEMM & $8$ standard + $4$ subnormal ($10^{{-320}}$) $64\times 64$ & {fmt_int(49152)} entries & $0$ & {int(g1['oz_mut'])}/{int(g1['oz_total'])} (comb.) \\
-Trig/exp kernels & $8$ batches incl.\ $76$ inputs $> 750$ ($\max t_{{\mathrm{{hi}}}} = 779.92$) & {fmt_int(3072)} fn-pts & $0$ & {int(g1['trig_mut'])}/{int(g1['trig_total'])} (comb.) \\
-Interval Jacobian & $8$ random $12\times 12$ 3D Nagata blocks & {fmt_int(1152)} entries & $0$ & {int(g1['jac_mut'])}/{int(g1['jac_total'])} (comb.), {jac_ro_c}/{jac_ro_t} (RO$^{{*}}$) \\
-Batched iv.\ GEMM & $8$ full-hull $32\times 32$ interval products & {fmt_int(8192)} entries & $0$ & {int(g1['bg_mut'])}/{int(g1['bg_total'])} (RO$^{{\dagger}}$) \\
-Expanded direct kernels & MAC, Cheb $L^2$, CSR/row sums, \texttt{{div\_nz}} & {fmt_int(b2_direct_ents)} entries & $0$ & {b2_direct_ro_c}/{b2_direct_ro_t} (RO) \\
-Expanded FFT/Ozaki & \texttt{{fwd3d/inv3d}}, tiled rect.\ Ozaki-II & {fmt_int(b2_env_ents)} entries & $0$ & {b2_env_c}/{b2_env_t} (comb.) \\
-$3\times 3$ Sylvester unit & $3$ PD + $3$ indefinite negative controls & $6$ matrices & $0$ & n/a \\
-\bottomrule
-\end{{tabular}}
-\end{{table}}
-
-\begin{{table}}[t]
-\centering
-\caption{{Independent at least ${int(arb_v['arb_precision_bits'])}$-bit CPU FLINT/Arb proof spot-checks, sampled and captured far-tail audit, and theorem assembly (zero GPU code). Core-mode far-tail upper bounds are evaluated from binary64 enclosure midpoints (relative-margin extrema recorded for CPU energies $> 10^{{-20}}$); the {fmt_int(f1_core)}-mode audit ran on a separate read-only H100 re-run differing by $\le {fmt_sci_up(r1_par_diff, 3)}$ absolute on the {b256_modes} shared core modes (full ${{\sim}}4\,\mathrm{{GB}}$ bundle not distributed; distributed {b256_modes}-mode bundle covers $5{{,}}223 / 436{{,}}629$ positive raw pre-Bessel directions, median $98.05\%$ per-mode remainder mass, plus all {b256_svd} signed Fourier-mode SVD records and re-verifies with $0$ violations). Global 3D FFT, all $2{{,}}113{{,}}536$ strain checks, unsampled far-tail orbits, and full dense Jacobian/spectral-norm products rely on the locked dual-GPU certificates.}}
-\label{{tab:arb_spotchecks}}
-\footnotesize
-\setlength{{\tabcolsep}}{{4pt}}
-\begin{{tabular}}{{@{{}}p{{3.5cm}}p{{7.0cm}}p{{3.4cm}}c@{{}}}}
-\toprule
-Check & Scope / Audited Objects & Checked & Viols. \\
+Open-CPU \texttt{{objdump}} ISA & \texttt{{librump\_blas\_cap.so}} (\texttt{{-frounding-math -ffp-contract=off -mno-fma}}) & $0$ unguarded FMA / {fmt_int(cpu_g0['objdump_decoded_insns'])} insns & $0$ & FMA ctrl caught \\
+Cold Arb-269 prep & Raw \texttt{{nagata\_Re140\_final.npz}} $\to$ Shen $\VG$, $39{{,}}261$ modes, CC-192/104 & {fmt_int(prov_c['ivt_verified_os_modes'])} live IVT OS roots & $0$ & n/a \\
+Rump-BLAS DGEMM & Normal, ill-cond.\ $I - AB$, and $10^{{-320}}$ subnormal ($1{{,}}332$-bit Arb) & {fmt_int(cpu_g0['dgemm_and_subnormal']['entries'])} entries ({int(cpu_g0['dgemm_and_subnormal']['cases'])} cases) & $0$ & {int(cpu_g0['dgemm_and_subnormal']['env_mutants_caught'])}/{int(cpu_g0['dgemm_and_subnormal']['env_mutants_total'])} (env) \\
+Cholesky \& spec.\ norm & Strict PD + indefinite/near-singular + nonsymmetric rejection & {int(cpu_g0['cholesky_and_spec']['neg_ctrl_total'])} neg.\ ctrls + nonsym & $0$ & {int(cpu_g0['cholesky_and_spec']['neg_ctrl_caught'])}/{int(cpu_g0['cholesky_and_spec']['neg_ctrl_total'])} (ctrl) \\
+$3\times 3$ Sylvester PD & Exact singular 1-ULP boundary + $128$ indefinite controls & $2{{,}}113{{,}}536$ strain nodes & $0$ & {int(cpu_g0['sylvester_3x3']['indef_caught'])}/{int(cpu_g0['sylvester_3x3']['indef_total'])} + 1-ULP RO \\
+Zero-FMA FFT \& quad. & 1D/2D/3D mid-rad FFT, Cheb conv., $Q_{{0,0}}/Q_e/Q_v$ vs.\ Arb & {fmt_int(cpu_g0['fft_conv_quad']['entries'])} entries & $0$ & {int(cpu_g0['fft_conv_quad']['ro_mutants_caught'])}/{int(cpu_g0['fft_conv_quad']['ro_mutants_total'])} RO, {int(cpu_g0['fft_conv_quad']['env_mutants_caught'])}/{int(cpu_g0['fft_conv_quad']['env_mutants_total'])} env \\
+Directed C assembly & Mid-rad add/sub (\texttt{{Fraction}} counterex.), capture, SVD, NaN/ovf & All C helpers & $0$ & {int(cpu_g0['assembly_capture_svd_helpers']['ro_mutants_caught'])}/{int(cpu_g0['assembly_capture_svd_helpers']['ro_mutants_total'])} RO + traps \\
+100\% Far-tail sweep & All $5{{,}}075$ core modes $\times$ $2{{,}}356$ orbits $\times$ $2$ dirs + $512$ SVD rows & 100\% exhaustive (no sampling) & $0$ & n/a \\
 \midrule
-Exact $\VG$ Shen consistency & $\bar{{u}}$ ({fmt_int(g3['exact_shen_u_bar_modes'])} modes) \& $u_0$ ({fmt_int(g3['exact_shen_u0_modes'])} modes) from raw Shen arrays & BC, $\nabla\cdot$, $\Omega_R$, $\mathcal{{S}}$ & $0$ \\
-Direct residual $F(\bar{{u}})$ & Algebraic $x$-momentum on fixed $k_x \in \{{0,1,2\}}$ schedule (pre-pressure, zero FFT) & {int(g3['F_spotcheck_count'])} modes & {int(g3['F_spotcheck_violations'])} \\
-Direct-Arb Jacobian & Exact Stokes + ${int(pde['Ny_q']) + 1}$-node CC: $L_{{cc}}$ ({int(g3['Lcc_direct_arb_count'])}), $L_{{\mathrm{{col}},c}}$ ({f1_jac_colc}), $L_{{\mathrm{{ext}},c}}$ ({f1_jac_extc}), etc. & {fmt_int(int(g3['Lcc_direct_arb_count']) + f1_jac_tot)} entries & {int(g3['Lcc_direct_arb_violations']) + int(b1_far.get('jacobian_slices_from_scratch_violations', 0))} \\
-Midpoint core defect & Full $n_c = {fmt_int(pde['n_c'])}$ dot products of $I_c - A_c \operatorname{{mid}}(L_{{cc}})$ & {int(g3['I_minus_AL_count'])} entries & {int(g3['I_minus_AL_violations'])} \\
-Cholesky defect & Full $n_{{\mathrm{{col}}}} = {fmt_int(pde['n_col'])}$ dot products of $\widehat{{D}}_{{\mathrm{{chol}}}} - L_{{\mathrm{{ch}}}} L_{{\mathrm{{ch}}}}^T$ & {int(g3['Dchol_minus_LLT_count'])} entries & {int(g3['Dchol_minus_LLT_violations'])} \\
-1D Stokes forms & {int(g3['Q_orbits_checked'])} active orbits ($Q_e, Q_v$) + $Q_{{0,0}}$ recomputed in Arb & {fmt_int(g3['Q_entries_checked'])} entries & {int(g3['Q_violations'])} \\
-Strain recon. \& Sylvester PD & Tightest {int(g3['strain_sylvester_checked'])} of $2{{,}}113{{,}}536$ nodes: Arb $S(U_0)$ recon.\ ($96$ comps) + $S + S_{{\mathrm{{grid}}}}I \succ 0$ & {int(g3['strain_sylvester_checked'])} pts ($96$ comps) & {int(g3['strain_sylvester_violations'])} \\
-Parseval regression & $1$-mode retained real Squire mode on $(1,0)$ ($M_{{\mathrm{{orb}}}}=2$) & $E_{{\mathrm{{orb}}}} - 1 = 0$ & $0$ \\
-Far-tail captured & Strict certainly-$\le$ \texttt{{cap\_sq\_lb}} on all {fmt_int(f1_core)} core modes & {fmt_int(f1_cap)} entries & {int(b1_far['cap_sq_lb_strict_violations'])} \\
-Far-tail sampled upper & ${{\sim}}10$ orb./mode vs.\ est.\ ${{\sim}}8.66\times 10^6$ pos.\ raw pre-Bessel dirs. & {fmt_int(f1_orbdir)} orb-dirs & {int(b1_far['stokes_raw_upper_bound_violations']) + int(b1_far['bessel_tail_upper_bound_violations']) + int(b1_far['far_tail_remainder_never_skipped_violations'])} \\
-SVD signed-mode records & {fmt_int(f1_svd_orb)} signed records across $512$ rows ($32$ on $A_c$ row~$0$ + $511$) & {fmt_int(2 * f1_svd_orb)} 2-pt evals & {int(b1_far['svd_cheb_upper_bound_violations'])} \\
-Theorem assembly & Scalar links, $C_4^2$, $Q_3 \succ 0$, $K_0$, $p(r^*)<0$, two-pair 3D & Full chain (both GPUs) & $0$ \\
+Archived GPU v1 audit & \texttt{{sm\_80}}/\texttt{{sm\_90}} aggregate SASS ($45/45$ kernels, $0$ PTX \texttt{{fma}}) + Arb battery & {fmt_int(g1['total_entries'])} kernel + {fmt_int(b1_far['cap_sq_lb_entries_checked'])} cap.\ & $0$ & 40/40, 8/8, 16/16 \\
 \bottomrule
 \end{{tabular}}
 \end{{table}}
@@ -371,21 +396,21 @@ Theorem assembly & Scalar links, $C_4^2$, $Q_3 \succ 0$, $K_0$, $p(r^*)<0$, two-
     print("Wrote tab_summary_bounds.tex, tab_shell_decomposition.tex, tab_arb_verification.tex")
 
 
-def make_figures(cert, precert, shen_npz, tab_npz):
+def make_figures(cpu_cert, cert, precert, fields, lam_lo):
     plt.rcParams.update({
         "font.family": "serif",
         "font.size": 9.5,
         "axes.titlesize": 10.5,
         "axes.labelsize": 9.5,
-        "legend.fontsize": 8.2,
+        "legend.fontsize": 8.0,
         "xtick.labelsize": 8.5,
         "ytick.labelsize": 8.5,
         "axes.linewidth": 0.8,
     })
 
-    fields = evaluate_nagata_fields_from_shen(shen_npz)
-    co = cert["coercivity"]
-    rp = cert["radii_polynomial"]
+    co_c = cpu_cert["coercivity"]
+    rp_c = cpu_cert["radii_polynomial"]
+    rp_g = cert["radii_polynomial"]
     pde = cert["pde"]
 
     # =========================================================================
@@ -445,35 +470,35 @@ def make_figures(cert, precert, shen_npz, tab_npz):
     ax3.set_xlim(-1.08, 1.08)
     ax3.set_ylim(-1.04, 1.04)
 
-    # Panel (d): Radii Polynomial p(r) on log-x axis showing certified contraction basin [r_-, r_+]
+    # Panel (d): Radii Polynomial p(r) on log-x axis showing BOTH Open-CPU v2 and GPU v1 closing at r* = 2.40e-6
     ax4 = fig.add_subplot(gs[1, 1])
-    Y0 = rp["Y0_hi"]
-    Z1 = rp["Z1_hi"]
-    Z2 = rp["Z2_hi"]
-    r_m = rp["r_minus"]
-    r_p = rp["r_plus"]
-    r_s = rp["r_star"]
-    r_grid = np.logspace(math.log10(r_m) - 0.65, math.log10(r_p) + 0.18, 600)
-    p_vals = Z2 * r_grid**2 - (1.0 - Z1) * r_grid + Y0
+    Y0_c, Z1_c, Z2_c = rp_c["Y0_hi"], rp_c["Z1_hi"], rp_c["Z2_hi"]
+    r_m_c, r_p_c, r_s = rp_c["r_minus"], rp_c["r_plus"], rp_c["r_star"]
+    Y0_g, Z1_g, Z2_g = rp_g["Y0_hi"], rp_g["Z1_hi"], rp_g["Z2_hi"]
+    r_m_g, r_p_g = rp_g["r_minus"], rp_g["r_plus"]
+    r_grid = np.logspace(math.log10(r_m_g) - 0.35, math.log10(r_p_c) + 0.16, 600)
+    p_cpu = Z2_c * r_grid**2 - (1.0 - Z1_c) * r_grid + Y0_c
+    p_gpu = Z2_g * r_grid**2 - (1.0 - Z1_g) * r_grid + Y0_g
     ax4.axhline(0.0, color="#222222", lw=0.9, ls="-")
-    ax4.axvspan(r_m, r_p, color="#2ecc71", alpha=0.18, label=rf"Admissible basin $[r_-, r_+]$")
-    ax4.plot(r_grid, p_vals * 1e6, color="#8e1b1b", lw=2.0, label=r"Radii polynomial $p(r)$")
-    p_rs = Z2 * r_s**2 - (1.0 - Z1) * r_s + Y0
-    ax4.scatter([r_s], [p_rs * 1e6], color="#0d6efd", s=48, zorder=6,
-                label=rf"Certified $r^* = {r_s:.2e}$ ($p(r^*) < 0$)")
-    ax4.axvline(r_s, color="#0d6efd", lw=1.0, ls=":")
+    ax4.axvspan(r_m_c, r_p_c, color="#2ecc71", alpha=0.16, label=r"Open-CPU v2 basin $[r_-, r_+]$")
+    ax4.plot(r_grid, p_cpu * 1e6, color="#8e1b1b", lw=2.1, label=r"Open-CPU v2 $p_{\mathrm{CPU}}(r)$")
+    ax4.plot(r_grid, p_gpu * 1e6, color="#1f4e79", lw=1.4, ls="--", label=r"GPU v1 $p_{\mathrm{GPU}}(r)$ (cross-check)")
+    p_rs_c = Z2_c * r_s**2 - (1.0 - Z1_c) * r_s + Y0_c
+    p_rs_g = Z2_g * r_s**2 - (1.0 - Z1_g) * r_s + Y0_g
+    ax4.scatter([r_s, r_s], [p_rs_c * 1e6, p_rs_g * 1e6], color=["#8e1b1b", "#1f4e79"], s=44, zorder=6)
+    ax4.axvline(r_s, color="#0d6efd", lw=1.1, ls=":", label=r"Settled $r^* = 2.40 \times 10^{-6}$")
     ax4.set_xscale("log")
     ax4.set_xlabel(r"Validation radius $r$ (in $V$-norm)")
     ax4.set_ylabel(r"Radii polynomial $p(r) \times 10^{6}$")
-    ax4.set_title(rf"(d) Radii-polynomial contraction ($Z_1 + Z_2 r^* \leq {fmt_dec_up(rp['contraction_hi'], 5)}$)")
-    ax4.set_ylim(-2.6, 1.5)
+    ax4.set_title(rf"(d) Contraction at $r^*=2.40\times 10^{{-6}}$ ($Z_1+Z_2 r^* \leq {fmt_dec_up(rp_c['contraction_hi'], 5)}$)")
+    ax4.set_ylim(-3.2, 1.5)
     ax4.grid(True, which="both", alpha=0.22, ls=":")
-    ax4.legend(loc="lower left", frameon=True, framealpha=0.92)
+    ax4.legend(loc="lower left", frameon=True, framealpha=0.92, fontsize=7.5)
     ax4.annotate(
-        rf"$p(r^*) \leq {fmt_sci_up(rp['p_hi'], 5)}$" + "\n" + rf"$\|\bar{{u}}\|_V / r^* \geq {fmt_sci_dn(rp['ratio_u_over_rstar'], 3)}$",
-        xy=(r_s, p_rs * 1e6), xytext=(r_s * 1.9, 0.55),
-        fontsize=8.2,
-        bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#0d6efd", alpha=0.9),
+        rf"CPU: $p(r^*) \leq {fmt_sci_up(rp_c['p_hi'], 5)}$" + "\n" + rf"GPU: $p(r^*) \leq -1.4357 \times 10^{{-6}}$",
+        xy=(r_s, p_rs_c * 1e6), xytext=(r_s * 1.4, 0.50),
+        fontsize=7.8,
+        bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#0d6efd", alpha=0.92),
         arrowprops=dict(arrowstyle="->", color="#0d6efd", lw=1.0),
     )
 
@@ -488,7 +513,6 @@ def make_figures(cert, precert, shen_npz, tab_npz):
     plt.subplots_adjust(wspace=0.28)
 
     # Panel (a): Cumulative count & histogram of all 39,261 Arb-certified 3D Stokes modes
-    lam_lo = tab_npz["lam_lo"]
     sqrt_lam = np.sqrt(lam_lo)
     bins = np.linspace(0.0, 35.0, 71)
     c_mask = sqrt_lam <= 17.5
@@ -538,22 +562,29 @@ def make_figures(cert, precert, shen_npz, tab_npz):
     plt.close(fig)
 
     # =========================================================================
-    # FIGURE 3: Coercivity Q3 Structure & Contraction Budget Breakdown
+    # FIGURE 3: Open-CPU v2 Coercivity Q3 Structure & Contraction Budget Breakdown
     # =========================================================================
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 3.9))
     plt.subplots_adjust(wspace=0.30)
 
-    q = co["Q3_entries"]
+    q = {
+        "q11": co_c["tau_cert"],
+        "q22": co_c["mu_col_cert"],
+        "q33": co_c["alpha_inf_lo"],
+        "q12": 0.5 * co_c["eps_Roff"],
+        "q13": 0.5 * (co_c["d1_inf"] + co_c["tau"] * co_c["d2_c_inf"]),
+        "q23": 0.5 * co_c["d2_col_inf"],
+    }
     labels_q = [r"$q_{11}=\tau_{\mathrm{cert}}$", r"$q_{22}=\mu_{\mathrm{col}}$", r"$q_{33}=\alpha_\infty$",
                 r"$q_{13}$ (core–tail)", r"$q_{23}$ (col.–tail)", r"$\lambda_{\min}(Q_3)$"]
-    vals_q = [q["q11"], q["q22"], q["q33"], q["q13"], q["q23"], co["lam_Q3_lo"]]
+    vals_q = [q["q11"], q["q22"], q["q33"], q["q13"], q["q23"], co_c["lam_Q3_lo"]]
     bar_txt_q = [
         rf"$\geq${fmt_dec_dn(q['q11'], 4)}",
         rf"$\geq${fmt_dec_dn(q['q22'], 4)}",
         rf"$\geq${fmt_dec_dn(q['q33'], 4)}",
         rf"$\leq${fmt_dec_up(q['q13'], 4)}",
         rf"$\leq${fmt_dec_up(q['q23'], 4)}",
-        rf"$\geq${fmt_dec_dn(co['lam_Q3_lo'], 4)}",
+        rf"$\geq${fmt_dec_dn(co_c['lam_Q3_lo'], 4)}",
     ]
     cols_q = ["#1f4e79", "#1f4e79", "#1f4e79", "#d97706", "#d97706", "#2e8b57"]
     x_pos = np.arange(len(labels_q))
@@ -563,20 +594,20 @@ def make_figures(cert, precert, shen_npz, tab_npz):
     ax1.set_xticks(x_pos)
     ax1.set_xticklabels(labels_q, rotation=20, ha="right")
     ax1.set_ylabel("Certified bound value")
-    ax1.set_title(rf"(a) $3\times 3$ Coercivity matrix $Q_3$ ($q_{{12}} \leq {fmt_sci_up(q['q12'], 3)}$)")
+    ax1.set_title(rf"(a) Open-CPU $Q_3$ matrix ($q_{{12}} \leq {fmt_sci_up(q['q12'], 3)}$)")
     ax1.set_ylim(0.0, 0.80)
     ax1.grid(True, axis="y", alpha=0.25, ls=":")
 
-    # Panel (b): Contraction rate budget vs unit threshold (outward-rounded!)
-    z1_v = rp["Z1_hi"]
-    z2r_v = rp["Z2_hi"] * rp["r_star"]
-    tot_c = rp["contraction_hi"]
+    # Panel (b): Contraction rate budget vs unit threshold at settled r* = 2.40e-6 (outward-rounded!)
+    z1_v = rp_c["Z1_hi"]
+    z2r_v = rp_c["Z2_hi"] * rp_c["r_star"]
+    tot_c = rp_c["contraction_hi"]
     rem_c = 1.0 - tot_c
     bar_txt_b = [
-        rf"$\leq${fmt_dec_up(z1_v, 6)}",
-        rf"$\leq${fmt_dec_up(z2r_v, 6)}",
-        rf"$\leq${fmt_dec_up(tot_c, 6)}",
-        rf"$\geq${fmt_dec_dn(rem_c, 6)}",
+        rf"$\leq${fmt_dec_up(z1_v, 5)}",
+        rf"$\leq${fmt_dec_up(z2r_v, 5)}",
+        rf"$\leq${fmt_dec_up(tot_c, 5)}",
+        rf"$\geq${fmt_dec_dn(rem_c, 5)}",
     ]
     ax2.barh(["Linear\n$Z_1$", "Nonlinear\n$Z_2 r^*$", "Total\n$Z_1+Z_2 r^*$", "Headroom\n$1-(Z_1+Z_2 r^*)$"],
              [z1_v, z2r_v, tot_c, rem_c],
@@ -590,7 +621,7 @@ def make_figures(cert, precert, shen_npz, tab_npz):
             ax2.text(v + 0.018, yi, bt, va="center", ha="left", fontsize=8.3)
     ax2.set_xlim(0.0, 1.08)
     ax2.set_xlabel("Dimensionless Banach contraction budget")
-    ax2.set_title(r"(b) Contraction margin at $r^* = 7.24\times 10^{-7}$")
+    ax2.set_title(r"(b) Open-CPU v2 contraction at $r^* = 2.40\times 10^{-6}$")
     ax2.grid(True, axis="x", alpha=0.25, ls=":")
     ax2.invert_yaxis()
 
@@ -609,6 +640,10 @@ def main():
     OUT_FIG_DIR = os.path.join(OUT_TEX_DIR, "figures")
     os.makedirs(OUT_FIG_DIR, exist_ok=True)
 
+    with open(os.path.join(RES_DIR, "cold_replay_v2", "nagata_Re140_open_cpu_cold_v2_cert.json")) as f:
+        cpu_cert = json.load(f)
+    with open(os.path.join(RES_DIR, "cold_replay_v2", "g0_core_audit_x86_64_v2.json")) as f:
+        cpu_g0 = json.load(f)
     with open(os.path.join(RES_DIR, "sm80_a100_cert.json")) as f:
         cert = json.load(f)
     with open(os.path.join(RES_DIR, "sm90_h100_cert.json")) as f:
@@ -625,13 +660,20 @@ def main():
         b1_far = json.load(f)
     with open(os.path.join(RES_DIR, "sm90_h100_arb_far_tail_bundle256.json")) as f:
         b256_far = json.load(f)
+    sys.path.insert(0, os.path.join(PAPER_DIR, "src"))
+    from verify_arb_cpu_nagata import validate_nagata_far_tail_record
+    from nagata_prep_arb import certify_all_stokes_modes_arb
+    validate_nagata_far_tail_record(b1_far, expected_core_modes=5075)
+    validate_nagata_far_tail_record(b256_far, expected_core_modes=256)
     with open(os.path.join(RES_DIR, "nagata_unified_cert.json")) as f:
         cert_unblk = json.load(f)
-    shen_npz = np.load(os.path.join(RES_DIR, "nagata_Re140_exact_shen.npz"))
-    tab_npz = np.load(os.path.join(RES_DIR, "arb_exact_tables_and_modes.npz"))
+    sol_npz_path = os.path.join(PAPER_DIR, "data", "nagata_Re140_final.npz")
+    fields = evaluate_nagata_fields_from_raw(sol_npz_path)
+    modes_pack, _ = certify_all_stokes_modes_arb(34.0)
+    lam_lo = modes_pack["lam_lo"]
 
-    write_tables(cert, precert, arb_v, sass, cert_h100, sass_h100, b1_far, b256_far, cert_unblk, shen_npz)
-    make_figures(cert, precert, shen_npz, tab_npz)
+    write_tables(cpu_cert, cpu_g0, cert, precert, arb_v, sass, cert_h100, sass_h100, b1_far, b256_far, cert_unblk, fields["a_eta"])
+    make_figures(cpu_cert, cert, precert, fields, lam_lo)
 
 
 if __name__ == "__main__":

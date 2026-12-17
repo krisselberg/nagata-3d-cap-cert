@@ -1,44 +1,36 @@
 #!/usr/bin/env python3
 """
-Generate results/manifest_sha256.json for the public certificate repository
-(nagata-3d-cap-cert, v1.0.0): locks all tracked standalone CPU verifiers,
-scripts, configuration specs, locked certificates, manuscript artifacts,
-figures, and the 12 binary release assets (.npz / .log) with zero GPU source code.
+Generate results/manifest_sha256.json for nagata-3d-cap-cert v2.0.0
+(hal-05902713 v2 Open-CPU Revision): locks all tracked open-CPU C/Python
+verifier sources, cold-replay certificates, lightweight archived GPU v1
+cross-check summary JSONs (zero mangled SASS symbol dumps, zero GPU logs,
+zero external .npz asset downloads required), manuscript, tables, and figures.
+Runs cleanly under both normal Python and python3 -OO.
 """
-import argparse
 import hashlib
 import json
 import os
-import sys
 from datetime import datetime, timezone
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES_DIR = os.path.join(REPO_DIR, "results")
 
-RELEASE_ASSET_FILES = [
-    "results/nagata_Re140_exact_shen.npz",
-    "results/arb_exact_tables_and_modes.npz",
-    "results/sm80_a100_arb_spotcheck.npz",
-    "results/sm80_a100_g1_b2.npz",
-    "results/sm80_a100_gpu.log",
-    "results/sm90_h100_arb_spotcheck.npz",
-    "results/sm90_h100_g1_b2.npz",
-    "results/sm90_h100_far_tail_bundle.npz",
-    "results/sm90_h100_svd256_bundle.npz",
-    "results/arb_spotcheck_unified.npz",
-    "results/g1_arb_test_unified.npz",
-    "results/gpu_run.log",
-]
-
 TRACKED_FILES = [
     "configs/verification_spec.json",
     "CITATION.cff",
     "LICENSE",
+    "Makefile",
     "README.md",
     "reproduce.sh",
     "data/nagata_Re140_final.npz",
     "data/nagata_LB_Re140_a05625_b1125.npz",
     "data/nagata_LB_Re136_a05625_b1125.npz",
+    "src/rump_blas_cap.c",
+    "src/rump_blas_cap.h",
+    "src/rump_blas_py.py",
+    "src/nagata_prep_arb.py",
+    "src/verify_nagata_open_cpu.py",
+    "src/audit_core_g0.py",
     "src/prep_exact_nagata_arb.py",
     "src/verify_arb_cpu_nagata.py",
     "src/verify_far_tail_arb_independent.py",
@@ -49,6 +41,11 @@ TRACKED_FILES = [
     "scripts/make_tables_and_figs.py",
     "scripts/verify_paper_numbers.py",
     "scripts/lock_release_manifest.py",
+    "results/cold_replay_v2/g0_core_audit_x86_64_v2.json",
+    "results/cold_replay_v2/nagata_Re140_open_cpu_cold_v2_cert.json",
+    "results/cold_replay_v2/nagata_Re140_open_cpu_cold_v2.log",
+    "results/cold_replay_v2/remote_sha256.txt",
+    "results/cold_replay_v2/local_sha256.txt",
     "results/arb_precert_constants.json",
     "results/nagata_unified_cert.json",
     "results/sass_audit_unified.json",
@@ -81,7 +78,6 @@ TRACKED_FILES = [
     "paper/figures/fig2_spectral_shells.png",
     "paper/figures/fig3_contraction_budget.pdf",
     "paper/figures/fig3_contraction_budget.png",
-    "nagata3d_cap_arxiv.tar.gz",
 ]
 
 
@@ -94,39 +90,27 @@ def sha256_file(path):
 
 
 def main():
-    if sys.flags.optimize != 0:
-        raise RuntimeError("Refusing to run under Python -O/-OO optimization.")
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--assets-dir", type=str, default=RES_DIR, help="Directory holding the 12 binary release assets.")
-    args = ap.parse_args()
-
     files_map = {}
     for rel in TRACKED_FILES:
         p = os.path.join(REPO_DIR, rel)
         if not os.path.exists(p):
             raise RuntimeError(f"Missing tracked file: {rel}")
         files_map[rel] = sha256_file(p)
-    for rel in RELEASE_ASSET_FILES:
-        fname = os.path.basename(rel)
-        p = os.path.join(args.assets_dir, fname)
-        if not os.path.exists(p):
-            raise RuntimeError(f"Missing release asset: {p}")
-        files_map[rel] = sha256_file(p)
 
     manifest = {
         "project_id": "nagata-3d-cap-cert",
-        "release_tag": "v1.0.0",
-        "release_scope": "Public certificate archive & standalone CPU FLINT/Arb verifiers (MIT License; zero GPU source)",
+        "release_tag": "v2.0.0",
+        "hal_preprint_id": "hal-05902713",
+        "release_scope": "100% Open-CPU cold from-source proof verifier, locked certificates, and archived GPU v1 summary JSONs (MIT License; zero external binary downloads required)",
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "file_count": len(files_map),
-        "github_release_assets": RELEASE_ASSET_FILES,
         "files": files_map,
     }
     m_path = os.path.join(RES_DIR, "manifest_sha256.json")
     with open(m_path, "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")
-    print(f"Wrote {m_path} ({len(files_map)} files locked, incl. {len(RELEASE_ASSET_FILES)} binary assets)")
+    print(f"Wrote {m_path} ({len(files_map)} tracked files locked; zero external downloads required)")
     print(f"  results/manifest_sha256.json: {sha256_file(m_path)}")
 
 

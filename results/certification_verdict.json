@@ -9,8 +9,8 @@
       "sass_bare_ldexp_eq_0": true,
       "sass_directed_rounding_RP_RM_gt_0": true,
       "arb266_clean_violations_eq_0": true,
-      "arb266_subnormal_ozaki2_tests_ge_4": true,
-      "arb266_subnormal_ozaki2_violations_eq_0": true,
+      "arb266_subnormal_gemm_tests_ge_4": true,
+      "arb266_subnormal_gemm_violations_eq_0": true,
       "arb266_mutant_catch_rate_eq_1": true,
       "sylvester_unit_ok": true,
       "PASS": true

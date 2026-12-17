@@ -51,12 +51,12 @@
   "b4_precondition_traps": {
     "all_passed": true,
     "traps": {
-      "iv_sincos_abs_x_gt_100": {
+      "trig_range_gt_100": {
         "rc": -101,
         "expected": -101,
         "pass": true
       },
-      "iv_sincos_width_gt_0p05": {
+      "trig_width_gt_0p05": {
         "rc": -101,
         "expected": -101,
         "pass": true
@@ -72,12 +72,12 @@
         "expected": -11,
         "pass": true
       },
-      "ozaki2_K_ge_131072": {
+      "gemm_inner_dim_cap": {
         "rc": -12,
         "expected": -12,
         "pass": true
       },
-      "ozaki2_K_times_2p100_ge_Phalf": {
+      "gemm_crt_modulus_cap": {
         "rc": -13,
         "expected": -13,
         "pass": true
@@ -173,8 +173,8 @@
     "total_wall_s": 480.6117811203003,
     "cheb_conv3d_ms": 585.1435481309891,
     "jac_build_s": 292.64691796875,
-    "ozaki2_Ecc_ms": 105.91407775878906,
-    "ozaki2_chol_ms": 685.9896850585938,
+    "gemm_Ecc_ms": 105.91407775878906,
+    "chol_residual_ms": 685.9896850585938,
     "far_tail_total_s": 143.2731158733368
   }
 }

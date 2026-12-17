@@ -1,0 +1,80 @@
+=== PRE-RUN COLD WORKSPACE INVENTORY ===
+.
+./LICENSE
+./Makefile
+./build
+./build/librump_blas_cap.so
+./build/librump_blas_cap_mut_env.so
+./build/librump_blas_cap_mut_fma.so
+./build/librump_blas_cap_mut_ro.so
+./data
+./data/nagata_Re140_final.npz
+./results
+./results/cold_replay_v2
+./results/cold_replay_v2/g0_core_audit_x86_64_v2.json
+./results/cold_replay_v2/nagata_Re140_open_cpu_cold_v2.log
+./src
+./src/audit_core_g0.py
+./src/nagata_prep_arb.py
+./src/rump_blas_cap.c
+./src/rump_blas_cap.h
+./src/rump_blas_py.py
+./src/verify_nagata_open_cpu.py
+=== DATA, BINARY, AND SOURCE SHA-256 ===
+18690ae694e3762ab3675ac29932c609d8fe6bd231dcf2557dc1967aa641716d  data/nagata_Re140_final.npz
+88df524f69023a411480d2a961216bd57a1d0f3df13373ae00c717a13286e54d  build/librump_blas_cap.so
+98a3047a4082d9cbc6571b4495defcf9a0d4dc07378506b250429885cbe5f3f2  Makefile
+fe787d5f6aa8f7bde248d80bc101e0c47194b23c3a699f53cbf3da93b4e29b02  src/rump_blas_cap.c
+4b345887cb6633fa965af628b35b3e9770e4e3537b6daa293db395183d8d65c6  src/rump_blas_cap.h
+ed334bf892d0dfba3bbaf4bb35610a7abe94dfd2ac0df2bc65f178992d83ba22  src/audit_core_g0.py
+86fe423a18ee6ffae9560493fde9a096d14249f638d24decdd88c0b70aee718b  src/nagata_prep_arb.py
+8e7c6b06c7ed3a61bbda124ec275134506f717504ef129bc041d1ec1d083f458  src/rump_blas_py.py
+88e2b10a4a4614b201a44931a7cbaf43fc35b5ac5ac9889da777fbc062382fe1  src/verify_nagata_open_cpu.py
+=== LAUNCHING COLD NAGATA OPEN-CPU REPLAY (python3 -OO, r*=2.40e-6) ===
+Mon Dec 14 18:47:27 UTC 2026
+=== 100% Open-CPU Cold From-Source Nagata 3D Verifier (Re=140, workers=64, r*=2.400000e-06) ===
+  [Arb-266 EXACT V_G CHECK: u_bar (Cold From-Source)] 3885 modes: 0 in BC, 0 in div, 0 in Omega, 0 in S (EXACT IDENTITIES)!
+  [Arb-266 EXACT V_G CHECK: u_0 (Cold From-Source)] 1681 modes: 0 in BC, 0 in div, 0 in Omega, 0 in S (EXACT IDENTITIES)!
+  [Arb-266 Cold Base Fields] Evaluated all 12 base fields on N_q=192 & N_cc=104 in 84.11s!
+  [Arb-266 Cold Stokes Eigenmodes] Certified ALL 39261 modes (n_c=5075, n_col=10211, n_ext=23975, OS IVT=19265) in 0.83s!
+  [Arb-266 Cold Analytical Constants (64.23s)]:
+    C4^2 <= 2.526668 | eps_dL <= 4.0440e-04 | eps_S_lip <= 0.026264
+    quad_err: cc <= 8.382e-54, c_ext <= 1.762e-42 | delta_bessel_V <= 5.477e-22
+  [Arb-266 Cold Spectral Tables] Built T_inv, DT_inv, V60 in 0.22s!
+  [Step 2 Open-CPU PDE Residual] ||F(u_bar)||_V* <= 1.250881e-08 (Q_orbs=517, poinc=3374, max_orb=(4, 1):3.13e-17, 67.14s)
+  [Step 3 Open-CPU Full-Grid Strain (2,113,536 pts)] S_grid=1.382403083468226 fails=0 min_m3_lo=3.937e-08 (4.15s)
+  [Step 4a Arb-266 Stokes Modes] Evaluated ALL 39,261 modes on CC-192 + 5,075 core on CC-104 in 8.88s!
+  [Step 4b Open-CPU Jacobian Assembly] ALL 5 blocks built in 202.47s | max_r: cc=2.01e-12 colc=3.16e-13 extc=1.95e-13 ccol=3.17e-13 cext=1.95e-13
+  [Step 5 Open-CPU Dense Rump-BLAS] E_cc=1.492e-07 R_off=5.343e-08 mu_col=0.280331 (chol_raw=9.42e-12) ||A_c||=33.4537 ||W_col||=4.1399 d1_ext=0.12525 d2_c_ext=0.20564 d2_col_ext=0.09454 (67.05s)
+    [Step 6a progress] 200/2356 orbits (125.0s elapsed, obs-ETA ~1347.6s)
+    [Step 6a progress] 400/2356 orbits (243.8s elapsed, obs-ETA ~1192.2s)
+    [Step 6a progress] 600/2356 orbits (350.0s elapsed, obs-ETA ~1024.4s)
+    [Step 6a progress] 800/2356 orbits (441.4s elapsed, obs-ETA ~858.5s)
+    [Step 6a progress] 1000/2356 orbits (515.5s elapsed, obs-ETA ~699.0s)
+    [Step 6a progress] 1200/2356 orbits (603.5s elapsed, obs-ETA ~581.4s)
+    [Step 6a progress] 1400/2356 orbits (661.8s elapsed, obs-ETA ~451.9s)
+    [Step 6a progress] 1600/2356 orbits (699.8s elapsed, obs-ETA ~330.6s)
+    [Step 6a progress] 1800/2356 orbits (708.3s elapsed, obs-ETA ~218.8s)
+    [Step 6a progress] 2000/2356 orbits (711.1s elapsed, obs-ETA ~126.6s)
+    [Step 6a progress] 2200/2356 orbits (711.1s elapsed, obs-ETA ~50.4s)
+  [Step 6a Open-CPU 100% Core Far-Tail (ALL 5,075 x 2,356 x 2)] d1_far=0.182038, d2_far=0.228728 (711.17s)
+    [SVD A_c progress] 64/256 rows (140.6s elapsed, obs-ETA ~421.7s)
+    [SVD A_c progress] 128/256 rows (276.8s elapsed, obs-ETA ~276.8s)
+    [SVD A_c progress] 192/256 rows (413.6s elapsed, obs-ETA ~137.9s)
+    [SVD A_c progress] 256/256 rows (552.9s elapsed, obs-ETA ~0.0s)
+    [SVD Far-Tail A_c (K=256)] tot=1719.572666 cap=1719.405785 frob_far=0.408511
+    [SVD W_ccol progress] 64/256 rows (136.3s elapsed, obs-ETA ~409.0s)
+    [SVD W_ccol progress] 128/256 rows (273.6s elapsed, obs-ETA ~273.6s)
+    [SVD W_ccol progress] 192/256 rows (411.5s elapsed, obs-ETA ~137.2s)
+    [SVD W_ccol progress] 256/256 rows (550.3s elapsed, obs-ETA ~0.0s)
+    [SVD Far-Tail W_ccol (K=256)] tot=1308.230302 cap=1308.200493 frob_far=0.172651
+
+==> NAGATA 100% OPEN-CPU COLD VERDICT: CERTIFIED=True (2331.3s)
+    ||F||_V* <= 1.250881e-08 | lam_Q3 >= 0.0711332 | K0 <= 84.972673
+    Y0 <= 1.062907e-06 (0x1.1d5268b583fc3p-20) | Z1 <= 0.03436254 | Z2 <= 6.011537e+04
+    [r-_cert, r+_cert] = [1.1887e-6, 1.4874e-5] (p(r-_cert) <= -2.822e-12, p(r+_cert) <= -3.083e-10) | r* = 2.400000e-06
+    p(r*) <= -9.083584e-07 < 0 | Z1+Z2*r* <= 0.178639 < 1 | Z1+2*Z2*r* <= 0.322916 < 1
+Mon Dec 14 19:26:19 UTC 2026
+=== REMOTE ARTIFACT SHA-256 ===
+29dfcfb4b75b0024c3759eb9b1d2bffaa20f219d2794eabfbc7e0f973f501d38  results/cold_replay_v2/g0_core_audit_x86_64_v2.json
+9a1c9f9fddccb3f495e5167c8575d7501672d670626352ed5787e636fd482ef5  results/cold_replay_v2/nagata_Re140_open_cpu_cold_v2_cert.json

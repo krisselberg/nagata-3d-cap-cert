@@ -53,11 +53,6 @@ John~F. Gibson, Jonathan Halcrow, and Predrag Cvitanovi{\'c}, \emph{Visualizing
 {IEEE Computer Society}, \emph{{IEEE} standard for floating-point arithmetic},
   IEEE Std 754-2019 (Revision of IEEE 754-2008), 2019.
 
-\bibitem{Johansson2017}
-Fredrik Johansson, \emph{Arb: Efficient arbitrary-precision midpoint-radius
-  interval arithmetic}, IEEE Transactions on Computers \textbf{66} (2017),
-  no.~8, 1281--1292.
-
 \bibitem{KawaharaKida2001}
 Genta Kawahara and Shigeo Kida, \emph{Periodic motion embedded in plane
   {Couette} turbulence: regeneration cycle and burst}, Journal of Fluid
@@ -67,7 +62,7 @@ Genta Kawahara and Shigeo Kida, \emph{Periodic motion embedded in plane
 Xuefeng Liu, Mitsuhiro~T. Nakao, and Shin'ichi Oishi, \emph{Computer-assisted
   proof for the stationary solution existence of the {Navier--Stokes} equation
   over {3D} domains}, Communications in Nonlinear Science and Numerical
-  Simulation \textbf{108} (2022), 106223.
+  Simulation \textbf{108} (2022), 106223, arXiv:2101.03727.
 
 \bibitem{Nagata1990}
 Masato Nagata, \emph{Three-dimensional finite-amplitude solutions in plane
@@ -79,13 +74,6 @@ Mitsuhiro~T. Nakao, Michael Plum, and Yoshitaka Watanabe, \emph{Numerical
   verification methods and computer-assisted proofs for partial differential
   equations}, Springer Series in Computational Mathematics, vol.~53, Springer,
   Singapore, 2019.
-
-\bibitem{OzakiUchinoImamura2026}
-Katsuhisa Ozaki, Yuki Uchino, and Toshiyuki Imamura, \emph{Ozaki scheme {II}: A
-  {GEMM}-oriented emulation of floating-point matrix multiplication using an
-  integer modular technique}, The International Journal of High Performance
-  Computing Applications (2026), 10943420261467787, OnlineFirst;
-  arXiv:2504.08009.
 
 \bibitem{Romanov1973}
 V.~A. Romanov, \emph{Stability of plane-parallel {Couette} flow}, Functional
@@ -121,6 +109,11 @@ Jan~Bouwe van~den Berg, Maxime Breden, Jean-Philippe Lessard, and Lennaert van
 Jan~Bouwe van~den Berg and Jean-Philippe Lessard, \emph{Rigorous numerics in
   dynamics}, Notices of the American Mathematical Society \textbf{62} (2015),
   no.~9, 1057--1061.
+
+\bibitem{vanderAalst2026}
+Lindsey Johanna~Wilhelmina van~der Aalst, \emph{Computer-assisted proofs for
+  partial differential equations in multiple spatial dimensions}, Ph.D. thesis,
+  Vrije Universiteit Amsterdam, 2026.
 
 \bibitem{Waleffe1998}
 Fabian Waleffe, \emph{Three-dimensional coherent states in plane shear flows},

@@ -1,22 +1,22 @@
 \begin{table}[t]
 \centering
-\caption{Four-shell 3D Stokes eigenbasis decomposition, independently measured interval-certified coupling norms (primary bounds from NVIDIA A100-80GB PCIe \texttt{sm\_80}, $480.6\,\mathrm{s}$, bit-identical to unblocked A100-SXM4 at $472.9\,\mathrm{s}$; NVIDIA H100-80GB HBM3 \texttt{sm\_90}, $340.2\,\mathrm{s}$, listed explicitly wherever displayed digits differ, with shell coupling norms agreeing within $4.9\,\mathrm{ppm}$ and $d_{2,c}^\infty$ differing by $2.50\,\mathrm{ppm}$), and blocked Ozaki-II matrix defects. The hypothesis~(ii) collar Cholesky budget $\varepsilon_{\mathrm{chol}} = \|\widehat{D}_{\mathrm{chol}} - L_{\mathrm{ch}}L_{\mathrm{ch}}^T\|_F + \varepsilon_{P,\mathrm{rad}} + \varepsilon_{D,\mathrm{sym}}$ comprises raw stored-matrix Cholesky defect $\le 5.114 \times 10^{-12}$ (both GPUs), $\varepsilon_{P,\mathrm{rad}} \le 1.207 \times 10^{-9}$, and $\varepsilon_{D,\mathrm{sym}} \le 4.19 \times 10^{-15}$.}
+\caption{Four-shell 3D Stokes eigenbasis decomposition and certified coupling norms. Primary bounds are from the 100\% open-CPU cold from-source proof ($64$-vCPU AMD EPYC, $2331.3\,\mathrm{s} = 38.9\,\mathrm{min}$, \texttt{python3 -OO}, zero GPU code); archived dual-GPU v1 cross-check values (\texttt{sm\_80} A100 $480.6\,\mathrm{s}$ / \texttt{sm\_90} H100 $340.2\,\mathrm{s}$) are shown for comparison. On open CPU, the collar Cholesky budget combines raw residual $\le 9.423 \times 10^{-12}$, $\varepsilon_{P,\mathrm{rad}} \le 1.047 \times 10^{-8}$, and directed assembly defects $\le 9.80 \times 10^{-14}$.}
 \label{tab:shell_decomposition}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}p{3.6cm}p{3.4cm}p{3.6cm}p{4.9cm}@{}}
+\begin{tabular}{@{}p{3.5cm}p{3.3cm}p{3.9cm}p{4.8cm}@{}}
 \toprule
-Component / Shell & Range / Dimension & Certified Bound & Detail (\texttt{sm\_80} / \texttt{sm\_90}) \\
+Component / Shell & Range / Dimension & Open-CPU Cold v2 & GPU v1 (\texttt{sm\_80} / \texttt{sm\_90}) \\
 \midrule
-Core subspace $V_c$ & $\sqrt{\lambda} \le R_c = 17.5$ ($n_c = 5,075$) & $\|I_c - A_c L_{cc}\|_F \le 9.467 \times 10^{-9}$ & Blocked Ozaki-II ($105.9$ / $62.7\,\mathrm{ms}$) \\
-Collar subspace $V_{\mathrm{col}}$ & $17.5 < \sqrt{\lambda} \le 25.0$ ($n_{\mathrm{col}} = 10,211$) & $\|R_{\mathrm{off}}\|_F \le 3.729 \times 10^{-9}$ & $\|A_c\|_2 \le 33.6193$ \\
-Collar Cholesky $\widehat{D}_{\mathrm{chol}}$ & $n_{\mathrm{col}} \times n_{\mathrm{col}}$ ($d_0 = 15,286$) & $\varepsilon_{\mathrm{chol}} \le 1.213 \times 10^{-9}$ & Sum of hyp.~(ii) parts ($686.0$ / $368.5\,\mathrm{ms}$) \\
-Explicit tail $V_{\mathrm{ext}}$ & $25.0 < \sqrt{\lambda} \le 34.0$ ($n_{\mathrm{ext}} = 23,975$) & $\|L_{\mathrm{ext},c}\|_2 \le 0.125619$ & Deg.\ $N_q = 192$ ($193$ CC; $292.6$ / $201.9\,\mathrm{s}$) \\
-Continuous far tail $V_{\mathrm{far}}$ & $\sqrt{\lambda} > 34.0 \to \infty$ & $d_1^{\mathrm{far}} \le 0.232088$ & $2{,}356$ 1D forms ($143.3$ / $92.7\,\mathrm{s}$) \\
+Core subspace $V_c$ & $\sqrt{\lambda} \le R_c = 17.5$ ($n_c = 5,075$) & $\|I_c - A_c L_{cc}\|_F \le 1.493 \times 10^{-7}$ & $\le 9.467 \times 10^{-9}$ ($105.9$ / $62.7\,\mathrm{ms}$) \\
+Collar subspace $V_{\mathrm{col}}$ & $17.5 < \sqrt{\lambda} \le 25.0$ ($n_{\mathrm{col}} = 10,211$) & $\|R_{\mathrm{off}}\|_F \le 5.344 \times 10^{-8}$ & $\le 3.729 \times 10^{-9}$ ($\|A_c\|_2 \le 33.6193$) \\
+Collar Cholesky $\widehat{D}_{\mathrm{chol}}$ & $n_{\mathrm{col}} \times n_{\mathrm{col}}$ ($d_0 = 15,286$) & $\varepsilon_{\mathrm{chol}} \le 1.048 \times 10^{-8}$ & $\le 1.213 \times 10^{-9}$ ($686.0$ / $368.5\,\mathrm{ms}$) \\
+Explicit tail $V_{\mathrm{ext}}$ & $25.0 < \sqrt{\lambda} \le 34.0$ ($n_{\mathrm{ext}} = 23,975$) & $\|L_{\mathrm{ext},c}\|_2 \le 0.125250$ ($202.5\,\mathrm{s}$) & $\le 0.125619$ ($292.6$ / $201.9\,\mathrm{s}$) \\
+Continuous far tail $V_{\mathrm{far}}$ & $\sqrt{\lambda} > 34.0 \to \infty$ & $d_1^{\mathrm{far}} \le 0.182038$ ($1824.5\,\mathrm{s}$) & $\le 0.232088$ ($143.3$ / $92.7\,\mathrm{s}$) \\
 \midrule
-Total tail $d_1^\infty$ & $V_c \to V_\infty$ & $\le 0.263903$ & $((d_1^{\mathrm{ext}})^2 + (d_1^{\mathrm{far}})^2)^{1/2}$ \\
-Core-tail $d_{2,c}^\infty$ & $V_\infty \to V_c$ ($A_c$-weighted) & $\le 0.786875$ (\texttt{sm\_90}: $0.786877$) & Rank-$256$ SVD + Block-Schur \\
-Collar-tail $d_{2,\mathrm{col}}^\infty$ & $V_\infty \to V_{\mathrm{col}}$ ($W_{c,\mathrm{col}}^T$-weighted) & $\le 0.428025$ (\texttt{sm\_90}: $0.428026$) & Rank-$256$ SVD + Block-Schur \\
+Total tail $d_1^\infty$ & $V_c \to V_\infty$ & $\le 0.220965$ & $\le 0.263903$ \\
+Core-tail $d_{2,c}^\infty$ & $V_\infty \to V_c$ ($A_c$-weighted) & $\le 0.740421$ & $\le 0.786875$ (\texttt{sm\_90}: $0.786877$) \\
+Collar-tail $d_{2,\mathrm{col}}^\infty$ & $V_\infty \to V_{\mathrm{col}}$ ($W_{c,\mathrm{col}}^T$-weighted) & $\le 0.394486$ & $\le 0.428025$ (\texttt{sm\_90}: $0.428026$) \\
 Quadrature error & Deg.\ $N_q = 192$ ($193$ nodes), $\rho = 3.45$ & $\le 8.39 \times 10^{-54}$ / $1.77 \times 10^{-42}$ & $L_{cc}$ / off-core Cauchy--Bernstein (Arb) \\
 Jacobi--Anger tail & Deg.\ $N_{\mathrm{cc}} = 104$ ($105$ nodes), $M = 100$ & $\delta_{\mathrm{Bessel},V} \le 5.478 \times 10^{-22}$ & Separate jet $L^2/\nabla$ bound (Arb) \\
 \bottomrule

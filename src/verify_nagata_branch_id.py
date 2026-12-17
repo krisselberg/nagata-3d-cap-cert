@@ -287,8 +287,6 @@ def continue_around_fold(x_start, r_start, x_prev, r_prev, ctx, ndof, alpha, bet
 
 
 def main():
-    if sys.flags.optimize != 0:
-        raise RuntimeError("Refusing to run under Python -O/-OO optimization.")
     parser = argparse.ArgumentParser(description="Unvalidated Numerical Branch Identification & Multi-Grid Fold Continuation.")
     parser.add_argument(
         "--out",
@@ -303,11 +301,27 @@ def main():
     beta = 9.0 / 8.0
     Re_target = 140.0
 
-    # 1. Load locked certified Shen field
-    shen = np.load(os.path.join(RES_DIR, "nagata_Re140_exact_shen.npz"))
-    u_cert = 0.5 * (shen["u_rlo"] + shen["u_rhi"]) + 1j * 0.5 * (shen["u_ilo"] + shen["u_ihi"])
-    v_cert = 0.5 * (shen["v_rlo"] + shen["v_rhi"]) + 1j * 0.5 * (shen["v_ilo"] + shen["v_ihi"])
-    w_cert = 0.5 * (shen["w_rlo"] + shen["w_rhi"]) + 1j * 0.5 * (shen["w_ilo"] + shen["w_ihi"])
+    # 1. Load certified Shen field directly from data/nagata_Re140_final.npz (or cached exact_shen if present)
+    shen_cache = os.path.join(RES_DIR, "nagata_Re140_exact_shen.npz")
+    if os.path.exists(shen_cache):
+        shen = np.load(shen_cache)
+        u_cert = 0.5 * (shen["u_rlo"] + shen["u_rhi"]) + 1j * 0.5 * (shen["u_ilo"] + shen["u_ihi"])
+        v_cert = 0.5 * (shen["v_rlo"] + shen["v_rhi"]) + 1j * 0.5 * (shen["v_ilo"] + shen["v_ihi"])
+        w_cert = 0.5 * (shen["w_rlo"] + shen["w_rhi"]) + 1j * 0.5 * (shen["w_ilo"] + shen["w_ihi"])
+    else:
+        from nagata_prep_arb import extract_exact_shen_nagata, reconstruct_cheb_arb_from_shen
+        a_U0, a_eta, a_v, _ = extract_exact_shen_nagata(os.path.join(DATA_DIR, "nagata_Re140_final.npz"))
+        u_d, v_d, w_d = reconstruct_cheb_arb_from_shen(a_U0, a_eta, a_v)
+        u_cert = np.zeros((128, 128, 54), dtype=np.complex128)
+        v_cert = np.zeros((128, 128, 54), dtype=np.complex128)
+        w_cert = np.zeros((128, 128, 54), dtype=np.complex128)
+        for (ikx, ikz), ul in u_d.items():
+            ix, iz = ikx % 128, ikz % 128
+            vl, wl = v_d[(ikx, ikz)], w_d[(ikx, ikz)]
+            for n in range(54):
+                u_cert[ix, iz, n] = complex(float(ul[n].real.mid()), float(ul[n].imag.mid()))
+                v_cert[ix, iz, n] = complex(float(vl[n].real.mid()), float(vl[n].imag.mid()))
+                w_cert[ix, iz, n] = complex(float(wl[n].real.mid()), float(wl[n].imag.mid()))
     diag_cert = diagnostics_from_cheb(u_cert, v_cert, w_cert, alpha, beta)
     print("[Certified Shen u_bar (Re=140, a=9/16, b=9/8)]", json.dumps(diag_cert, indent=2))
 

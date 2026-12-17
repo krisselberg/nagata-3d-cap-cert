@@ -1,4 +1,4 @@
-# Transient LaTeX / Python build artifacts
+# Transient LaTeX / Python / C build artifacts
 build/
 __pycache__/
 *.pyc
@@ -12,12 +12,7 @@ paper/*.fls
 paper/*.fdb_latexmk
 .DS_Store
 
-# Large binary certificate assets (>15-200 MB each; distributed as GitHub Release v1.0.0 assets,
-# SHA-256 locked in results/manifest_sha256.json, and fetched or cached via reproduce.sh --cpu-only):
-#   - CPU-regenerable via src/prep_exact_nagata_arb.py: nagata_Re140_exact_shen.npz, arb_exact_tables_and_modes.npz
-#   - Locked GPU certificate/audit archives (GitHub Release v1.0.0 assets):
-#       *_arb_spotcheck.npz, *_g1_b2.npz, *_far_tail_bundle*.npz, *.log
-# Note: data/nagata_Re140_final.npz and all locked results/*.json manifests ARE tracked in git!
+# Transient rerun outputs (generated locally by ./reproduce.sh)
+results/rerun/
 results/*.npz
 results/*.log
-results/rerun/
