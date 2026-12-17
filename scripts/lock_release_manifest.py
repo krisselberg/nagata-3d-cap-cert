@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate results/manifest_sha256.json for nagata-3d-cap-cert v2.0.0
-(hal-05902713 v2 Open-CPU Revision): locks all tracked open-CPU C/Python
+(v2.0.1 Open-CPU Revision): locks all tracked open-CPU C/Python
 verifier sources, cold-replay certificates, lightweight archived GPU v1
 cross-check summary JSONs (zero mangled SASS symbol dumps, zero GPU logs,
 zero external .npz asset downloads required), manuscript, tables, and figures.
@@ -99,8 +99,7 @@ def main():
 
     manifest = {
         "project_id": "nagata-3d-cap-cert",
-        "release_tag": "v2.0.0",
-        "hal_preprint_id": "hal-05902713",
+        "release_tag": "v2.0.1",
         "release_scope": "100% Open-CPU cold from-source proof verifier, locked certificates, and archived GPU v1 summary JSONs (MIT License; zero external binary downloads required)",
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "file_count": len(files_map),

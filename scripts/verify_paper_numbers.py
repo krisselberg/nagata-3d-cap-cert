@@ -4,7 +4,7 @@ Deterministic exact binary-rational literal-number, inequality-direction,
 269-bit Arb radii-polynomial & interior-endpoint consistency, exact speedup
 ratio binding, SHA-256 source/artifact provenance, zero-AST-assert,
 zero-banned-token (tracked files + extracted PDF), and zero-mangled-SASS-symbol
-verifier for nagata-3d-cap-cert v2.0.0 (hal-05902713 v2 Open-CPU Revision).
+verifier for nagata-3d-cap-cert v2.0.1 (Open-CPU Revision).
 
 Runs cleanly on a fresh `git clone` with ZERO external binary downloads under
 BOTH normal Python AND `python3 -OO` (zero Python AST assert statements
@@ -221,10 +221,10 @@ def run_audit(overrides=None, skip_sha_for_overrides=False, pdf_text_override=No
     f1_full = load_json("results/sm90_h100_arb_far_tail_full5075.json")
     f1_b256 = load_json("results/sm90_h100_arb_far_tail_bundle256.json")
 
-    if manifest_doc.get("release_tag") != "v2.0.0":
-        errors.append(f"manifest_sha256.json release_tag={manifest_doc.get('release_tag')!r} != 'v2.0.0'")
-    if spec_doc.get("release_tag") != "v2.0.0":
-        errors.append(f"verification_spec.json release_tag={spec_doc.get('release_tag')!r} != 'v2.0.0'")
+    if manifest_doc.get("release_tag") != "v2.0.1":
+        errors.append(f"manifest_sha256.json release_tag={manifest_doc.get('release_tag')!r} != 'v2.0.1'")
+    if spec_doc.get("release_tag") != "v2.0.1":
+        errors.append(f"verification_spec.json release_tag={spec_doc.get('release_tag')!r} != 'v2.0.1'")
     if "github_release_assets" in manifest_doc and manifest_doc["github_release_assets"]:
         errors.append("manifest_sha256.json must not depend on external github_release_assets in v2.0.0")
 
@@ -429,7 +429,7 @@ def run_audit(overrides=None, skip_sha_for_overrides=False, pdf_text_override=No
     for req_bib in ("arXiv:2101.03727", "@phdthesis{vanderAalst2026", "10.5463/thesis.1876"):
         if req_bib not in bib:
             errors.append(f"Bibliography missing required v2 entry: {req_bib}")
-    for req_ms in ("hal-05902713", "v2.0.0", "2.40 \\times 10^{-6}", dec_tex, "19{,}265", "vanderAalst2026", "arXiv:2101.03727", "unvalidated", rm_tex, rp_tex):
+    for req_ms in ("v2.0.1", "2.40 \\times 10^{-6}", dec_tex, "19{,}265", "vanderAalst2026", "arXiv:2101.03727", "unvalidated", rm_tex, rp_tex):
         if req_ms not in manuscript:
             errors.append(f"manuscript.tex missing required v2 element: {req_ms}")
     if dec_plain not in tab3:
@@ -440,8 +440,8 @@ def run_audit(overrides=None, skip_sha_for_overrides=False, pdf_text_override=No
         errors.append(f"abstract_plain.txt missing decoded insn count {dec_plain}")
     if 'version: "2.0.0"' not in cff:
         errors.append("CITATION.cff missing version 2.0.0")
-    if "2.40e-6" not in abs_plain or "hal-05902713" not in abs_plain:
-        errors.append("abstract_plain.txt missing v2 radius or hal-05902713")
+    if "2.40e-6" not in abs_plain or "v2.0.1" not in abs_plain:
+        errors.append("abstract_plain.txt missing v2 radius or v2.0.1")
 
     # B5: Exact speedup ratio t_cpu_v2 / t_h100 programmatic verification in manuscript.tex
     t_cpu_v2 = float(tm_c["total_wall_s"])
@@ -476,7 +476,7 @@ def run_audit(overrides=None, skip_sha_for_overrides=False, pdf_text_override=No
 
     # Verify extracted PDF text contains core v2 proof numbers & speedup
     if pdf_txt:
-        for pdf_req in ("2.40", "1.1887", "1.4874", "84.9727", "0.17864", "hal-05902713", expected_speedup_str, dec_plain):
+        for pdf_req in ("2.40", "1.1887", "1.4874", "84.9727", "0.17864", "v2.0.1", expected_speedup_str, dec_plain):
             if pdf_req not in pdf_txt:
                 errors.append(f"Compiled paper/manuscript.pdf text missing expected v2 value: {pdf_req}")
 

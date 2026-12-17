@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Single-command Open-CPU verification & manuscript reproduction pipeline for:
 #   "A Computer-Assisted Existence Proof of a Three-Dimensional Wall-Bounded
-#    Plane Couette Equilibrium in Nagata's Symmetry Class" (v2.0.0 / hal-05902713 v2)
+#    Plane Couette Equilibrium in Nagata's Symmetry Class" (v2.0.1 Open-CPU)
 #
 # Usage:
 #   ./reproduce.sh [--quick] [--full-cold-replay]

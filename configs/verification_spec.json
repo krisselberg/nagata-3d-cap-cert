@@ -2,9 +2,8 @@
   "project_id": "nagata-3d-cap-cert",
   "title": "A Computer-Assisted Existence Proof of a Three-Dimensional Wall-Bounded Plane Couette Equilibrium in Nagata's Symmetry Class",
   "author": "Kristoffer Selberg",
-  "release_tag": "v2.0.0",
-  "hal_preprint_id": "hal-05902713",
-  "hal_revision": "v2 (Open-CPU Cold From-Source Primary Proof)",
+  "release_tag": "v2.0.1",
+  "revision": "v2.0.1 (Open-CPU Cold From-Source Primary Proof)",
   "settled_radius_r_star": 2.4e-06,
   "pde_specification": {
     "domain": "[0, 2*pi/alpha] x [-1, 1] x [0, 2*pi/beta]",
