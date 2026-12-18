@@ -18,51 +18,135 @@ Gianni Arioli and Hans Koch, \emph{A {Hopf} bifurcation in the planar
   {Navier--Stokes} equations}, Journal of Mathematical Fluid Mechanics
   \textbf{23} (2021), no.~3, 70.
 
+\bibitem{BarkleyTuckerman2005}
+Dwight Barkley and Laurette~S. Tuckerman, \emph{Computational study of
+  turbulent laminar patterns in {Couette} flow}, Physical Review Letters
+  \textbf{94} (2005), no.~1, 014502.
+
+\bibitem{BredenGonzalezMirelesJames2026}
+Maxime Breden, Jorge Gonzalez, and J.~D. Mireles~James, \emph{Validated
+  enclosure of renormalization fixed points via {Chebyshev} series and the
+  {DFT}}, Foundations of Computational Mathematics (2026).
+
 \bibitem{CadiotLessard2026}
 Matthieu Cadiot and Jean-Philippe Lessard, \emph{Recent advances about the
   rigorous integration of parabolic {PDE}s via fully spectral
   {Fourier--Chebyshev} expansions}, Numerische Mathematik \textbf{158} (2026),
-  no.~4, 1237--1289, arXiv:2502.20644.
+  no.~4, 1237--1289.
+
+\bibitem{CanutoHussainiQuarteroniZang2006}
+Claudio Canuto, M.~Yousuff Hussaini, Alfio Quarteroni, and Thomas~A. Zang,
+  \emph{Spectral methods: Fundamentals in single domains}, Scientific
+  Computation, Springer, Berlin, 2006.
 
 \bibitem{ChenHou2022}
 Jiajie Chen and Thomas~Y. Hou, \emph{Stable nearly self-similar blowup of the
   {2D} {Boussinesq} and {3D} {Euler} equations with smooth data {I}:
   {Analysis}}, arXiv:2210.07191, 2022.
 
+\bibitem{ChenHou2025}
+\bysame, \emph{Stable nearly self-similar blowup of the {2D} {Boussinesq} and
+  {3D} {Euler} equations with smooth data {II}: {Rigorous} numerics},
+  Multiscale Modeling \& Simulation \textbf{23} (2025), no.~1, 25--130.
+
 \bibitem{CleverBusse1992}
 R.~M. Clever and F.~H. Busse, \emph{Three-dimensional convection in a
   horizontal fluid layer subjected to a constant shear}, Journal of Fluid
   Mechanics \textbf{234} (1992), 511--527.
+
+\bibitem{DarrowCarlsonGoluskin2026}
+David Darrow, Elizabeth Carlson, and David Goluskin, \emph{Quartic {Lyapunov}
+  functions for global fluid stability}, arXiv:2606.18232, 2026.
 
 \bibitem{DayLessardMischaikow2007}
 Sarah Day, Jean-Philippe Lessard, and Konstantin Mischaikow, \emph{Validated
   continuation for equilibria of {PDE}s}, SIAM Journal on Numerical Analysis
   \textbf{45} (2007), no.~4, 1398--1424.
 
+\bibitem{EckhardtSchneiderHofWesterweel2007}
+Bruno Eckhardt, Tobias~M. Schneider, Bjorn Hof, and Jerry Westerweel,
+  \emph{Turbulence transition in pipe flow}, Annual Review of Fluid Mechanics
+  \textbf{39} (2007), 447--468.
+
+\bibitem{FiguerasHaroLuque2017}
+Jordi-Llu{\'i}s Figueras, {\`A}lex Haro, and Alejandro Luque, \emph{Rigorous
+  computer-assisted application of {KAM} theory: a modern approach},
+  Foundations of Computational Mathematics \textbf{17} (2017), no.~5,
+  1123--1193.
+
 \bibitem{Galdi2011}
 Giovanni~P. Galdi, \emph{An introduction to the mathematical theory of the
   {Navier--Stokes} equations: Steady-state problems}, 2nd ed., Springer
   Monographs in Mathematics, Springer, New York, 2011.
+
+\bibitem{GameiroLessardPugliese2016}
+Marcio Gameiro, Jean-Philippe Lessard, and Alessandro Pugliese,
+  \emph{Computation of smooth manifolds via rigorous multi-parameter
+  continuation in infinite dimensions}, Foundations of Computational
+  Mathematics \textbf{16} (2016), no.~2, 531--575.
 
 \bibitem{GibsonHalcrowCvitanovic2008}
 John~F. Gibson, Jonathan Halcrow, and Predrag Cvitanovi{\'c}, \emph{Visualizing
   the geometry of state space in plane {Couette} flow}, Journal of Fluid
   Mechanics \textbf{611} (2008), 107--130.
 
-\bibitem{IEEE754_2019}
-{IEEE Computer Society}, \emph{{IEEE} standard for floating-point arithmetic},
-  IEEE Std 754-2019 (Revision of IEEE 754-2008), 2019.
+\bibitem{GibsonHalcrowCvitanovic2009}
+\bysame, \emph{Equilibrium and travelling-wave solutions of plane {Couette}
+  flow}, Journal of Fluid Mechanics \textbf{638} (2009), 243--266.
+
+\bibitem{GomezSerrano2019}
+Javier G{\'o}mez-Serrano, \emph{Computer-assisted proofs in {PDE}: a survey},
+  SeMA Journal \textbf{76} (2019), no.~3, 459--484.
+
+\bibitem{Higham2002}
+Nicholas~J. Higham, \emph{Accuracy and stability of numerical algorithms}, 2nd
+  ed., SIAM, Philadelphia, PA, 2002.
+
+\bibitem{Hou2026}
+Thomas~Y. Hou, \emph{Nearly self-similar blowup of generalized axisymmetric
+  {Navier--Stokes} equations}, Foundations of Computational Mathematics (2026).
+
+\bibitem{JeannerodRump2013}
+Claude-Pierre Jeannerod and Siegfried~M. Rump, \emph{Improved error bounds for
+  inner products in floating-point arithmetic}, SIAM Journal on Matrix Analysis
+  and Applications \textbf{34} (2013), no.~2, 338--344.
+
+\bibitem{Johansson2017}
+Fredrik Johansson, \emph{Arb: efficient arbitrary-precision midpoint-radius
+  interval arithmetic}, IEEE Transactions on Computers \textbf{66} (2017),
+  no.~8, 1281--1292.
+
+\bibitem{Joseph1976}
+Daniel~D. Joseph, \emph{Stability of fluid motions {I}}, Springer Tracts in
+  Natural Philosophy, vol.~27, Springer, Berlin, 1976.
+
+\bibitem{KapelaEtAl2021}
+Tomasz Kapela, Marian Mrozek, Daniel Wilczak, and Piotr Zgliczy{\'n}ski,
+  \emph{{CAPD::DynSys}: a flexible {C++} toolbox for rigorous numerical
+  analysis of dynamical systems}, Communications in Nonlinear Science and
+  Numerical Simulation \textbf{101} (2021), 105578.
 
 \bibitem{KawaharaKida2001}
 Genta Kawahara and Shigeo Kida, \emph{Periodic motion embedded in plane
   {Couette} turbulence: regeneration cycle and burst}, Journal of Fluid
   Mechanics \textbf{449} (2001), 291--300.
 
+\bibitem{KawaharaUhlmannvanVeen2012}
+Genta Kawahara, Markus Uhlmann, and Lennaert van Veen, \emph{The significance
+  of simple invariant solutions in turbulent flows}, Annual Review of Fluid
+  Mechanics \textbf{44} (2012), 203--225.
+
+\bibitem{KimNakaoWatanabeNishida2009}
+Myoungnyoun Kim, Mitsuhiro~T. Nakao, Yoshitaka Watanabe, and Takaaki Nishida,
+  \emph{A numerical verification method of bifurcating solutions for
+  3-dimensional {Rayleigh--B{\'e}nard} problems}, Numerische Mathematik
+  \textbf{111} (2009), no.~3, 389--406.
+
 \bibitem{LiuNakaoOishi2022}
 Xuefeng Liu, Mitsuhiro~T. Nakao, and Shin'ichi Oishi, \emph{Computer-assisted
   proof for the stationary solution existence of the {Navier--Stokes} equation
   over {3D} domains}, Communications in Nonlinear Science and Numerical
-  Simulation \textbf{108} (2022), 106223, arXiv:2101.03727.
+  Simulation \textbf{108} (2022), 106223.
 
 \bibitem{Nagata1990}
 Masato Nagata, \emph{Three-dimensional finite-amplitude solutions in plane
@@ -75,17 +159,59 @@ Mitsuhiro~T. Nakao, Michael Plum, and Yoshitaka Watanabe, \emph{Numerical
   equations}, Springer Series in Computational Mathematics, vol.~53, Springer,
   Singapore, 2019.
 
+\bibitem{Palais1979}
+Richard~S. Palais, \emph{The principle of symmetric criticality},
+  Communications in Mathematical Physics \textbf{69} (1979), no.~1, 19--30.
+
+\bibitem{Plum2001}
+Michael Plum, \emph{Computer-assisted enclosure methods for elliptic
+  differential equations}, Linear Algebra and its Applications \textbf{324}
+  (2001), no.~1--3, 147--187.
+
+\bibitem{PragerSynge1947}
+William Prager and John~L. Synge, \emph{Approximations in elasticity based on
+  the concept of function space}, Quarterly of Applied Mathematics \textbf{5}
+  (1947), no.~3, 241--269.
+
+\bibitem{RevolTheveny2014}
+Nathalie Revol and Philippe Th{\'e}veny, \emph{Numerical reproducibility and
+  parallel computations: issues for interval algorithms}, IEEE Transactions on
+  Computers \textbf{63} (2014), no.~8, 1915--1924.
+
 \bibitem{Romanov1973}
 V.~A. Romanov, \emph{Stability of plane-parallel {Couette} flow}, Functional
   Analysis and Its Applications \textbf{7} (1973), no.~2, 137--146.
 
+\bibitem{Rump1999}
+Siegfried~M. Rump, \emph{{INTLAB} --- {INTerval} {LABoratory}}, Developments in
+  Reliable Computing (Tibor Csendes, ed.), Kluwer Academic Publishers,
+  Dordrecht, 1999, pp.~77--104.
+
 \bibitem{Rump2010}
-Siegfried~M. Rump, \emph{Verification methods: Rigorous results using
-  floating-point arithmetic}, Acta Numerica \textbf{19} (2010), 287--449.
+\bysame, \emph{Verification methods: rigorous results using floating-point
+  arithmetic}, Acta Numerica \textbf{19} (2010), 287--449.
 
 \bibitem{Rump2012}
 \bysame, \emph{Fast interval matrix multiplication}, Numerical Algorithms
   \textbf{61} (2012), no.~1, 1--34.
+
+\bibitem{Salmond2026}
+P.~Salmond, \emph{\texttt{rigorous-ecs}: computer-assisted proofs of exact
+  coherent structures in {Waleffe} flow}, GitHub repository,
+  \url{https://github.com/psalmond/rigorous-ecs}, 2026.
+
+\bibitem{SchmidHenningson2001}
+Peter~J. Schmid and Dan~S. Henningson, \emph{Stability and transition in shear
+  flows}, Applied Mathematical Sciences, vol. 142, Springer, New York, 2001.
+
+\bibitem{Selberg2026Pipe}
+Kristoffer Selberg, \emph{A computer-assisted existence proof of
+  three-dimensional traveling waves in circular {Hagen--Poiseuille} pipe flow},
+  arXiv:2612.18061, 2026.
+
+\bibitem{Serrin1959}
+James Serrin, \emph{On the stability of viscous fluid motions}, Archive for
+  Rational Mechanics and Analysis \textbf{3} (1959), no.~1, 1--13.
 
 \bibitem{Shen1995}
 Jie Shen, \emph{Efficient spectral-{Galerkin} method {II}. {Direct} solvers of
@@ -100,10 +226,25 @@ Roger Temam, \emph{{Navier--Stokes} equations: Theory and numerical analysis},
 Lloyd~N. Trefethen, \emph{Is {Gauss} quadrature better than
   {Clenshaw--Curtis}?}, SIAM Review \textbf{50} (2008), no.~1, 67--87.
 
+\bibitem{Trefethen2019}
+\bysame, \emph{Approximation theory and approximation practice}, extended ed.,
+  SIAM, Philadelphia, PA, 2019.
+
+\bibitem{Tucker2002}
+Warwick Tucker, \emph{A rigorous {ODE} solver and {Smale}'s 14th problem},
+  Foundations of Computational Mathematics \textbf{2} (2002), no.~1, 53--117.
+
 \bibitem{vandenBergBredenLessardvanVeen2021}
 Jan~Bouwe van~den Berg, Maxime Breden, Jean-Philippe Lessard, and Lennaert van
   Veen, \emph{Spontaneous periodic orbits in the {Navier--Stokes} flow},
   Journal of Nonlinear Science \textbf{31} (2021), no.~2, 41.
+
+\bibitem{vandenBergGameiroLessardvanderVorst2024}
+Jan~Bouwe van~den Berg, Marcio Gameiro, Jean-Philippe Lessard, and Robert C.
+  A.~M. van~der Vorst, \emph{Toward computational {Morse--Floer} homology:
+  forcing results for connecting orbits by computing relative indices of
+  critical points}, Foundations of Computational Mathematics \textbf{24}
+  (2024), 1739--1776.
 
 \bibitem{vandenBergLessard2015}
 Jan~Bouwe van~den Berg and Jean-Philippe Lessard, \emph{Rigorous numerics in
@@ -127,10 +268,32 @@ Fabian Waleffe, \emph{Three-dimensional coherent states in plane shear flows},
 \bysame, \emph{Homotopy of exact coherent structures in plane shear flows},
   Physics of Fluids \textbf{15} (2003), no.~6, 1517--1534.
 
+\bibitem{WangGibsonWaleffe2007}
+Jue Wang, John Gibson, and Fabian Waleffe, \emph{Lower branch coherent states
+  in shear flows: transition and control}, Physical Review Letters \textbf{98}
+  (2007), no.~20, 204501.
+
+\bibitem{WatanabeKinoshitaNakao2013}
+Yoshitaka Watanabe, Takehiko Kinoshita, and Mitsuhiro~T. Nakao, \emph{A
+  posteriori estimates of inverse operators for boundary value problems in
+  linear elliptic partial differential equations}, Mathematics of Computation
+  \textbf{82} (2013), no.~283, 1543--1557.
+
 \bibitem{WatanabePlumNakao2009}
 Yoshitaka Watanabe, Michael Plum, and Mitsuhiro~T. Nakao, \emph{A
   computer-assisted instability proof for the {Orr--Sommerfeld} problem with
   {Poiseuille} flow}, ZAMM -- Journal of Applied Mathematics and Mechanics
   \textbf{89} (2009), no.~1, 5--18.
+
+\bibitem{Zgliczynski2004}
+Piotr Zgliczy{\'n}ski, \emph{Rigorous numerics for dissipative partial
+  differential equations {II}. {Periodic} orbit for the {Kuramoto--Sivashinsky}
+  {PDE}---a computer-assisted proof}, Foundations of Computational Mathematics
+  \textbf{4} (2004), no.~2, 157--185.
+
+\bibitem{ZgliczynskiMischaikow2001}
+Piotr Zgliczy{\'n}ski and Konstantin Mischaikow, \emph{Rigorous numerics for
+  partial differential equations: the {Kuramoto--Sivashinsky} equation},
+  Foundations of Computational Mathematics \textbf{1} (2001), no.~3, 255--288.
 
 \end{thebibliography}

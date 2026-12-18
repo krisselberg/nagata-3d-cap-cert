@@ -1,23 +1,17 @@
 \begin{table}[t]
 \centering
-\caption{Primary Open-CPU Cold v2 verifier audit (\texttt{src/audit\_core\_g0.py} and \texttt{src/verify\_nagata\_open\_cpu.py}, executed under \texttt{python3 -OO} on $64$-vCPU AMD EPYC with zero Python \texttt{assert} statements and zero GPU code) and archived v1 GPU cross-check audit summary. All clean soundness checks record $0$ violations against $269$-bit (and $1{,}332$-bit subnormal) FLINT/Arb, and every planted rounding-only (RO), envelope, and FMA mutant is caught.}
+\caption{Independent soundness checks of the C99 arithmetic primitives against $269$-bit FLINT/Arb (and extended precision for subnormal test matrices). Every clean test records zero enclosure violations, and every deliberately broken negative-control build fails as expected.}
 \label{tab:arb_verification}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}p{3.6cm}p{5.6cm}p{2.7cm}c p{2.5cm}@{}}
+\small
+\begin{tabular}{@{}p{3.1cm}p{5.6cm}cc@{}}
 \toprule
-Check & Scope / Audited Objects & Checked & Viols. & Mutants Caught \\
+Primitive & Audited scope & Violations & Controls caught \\
 \midrule
-Open-CPU \texttt{objdump} ISA & \texttt{librump\_blas\_cap.so} (\texttt{-frounding-math -ffp-contract=off -mno-fma}) & $0$ unguarded FMA / 15,775 insns & $0$ & FMA ctrl caught \\
-Cold Arb-269 prep & Raw \texttt{nagata\_Re140\_final.npz} $\to$ Shen $\VG$, $39{,}261$ modes, CC-192/104 & 19,265 live IVT OS roots & $0$ & n/a \\
-Rump-BLAS DGEMM & Normal, ill-cond.\ $I - AB$, and $10^{-320}$ subnormal ($1{,}332$-bit Arb) & 4,096 entries (10 cases) & $0$ & 10/10 (env) \\
-Cholesky \& spec.\ norm & Strict PD + indefinite/near-singular + nonsymmetric rejection & 4 neg.\ ctrls + nonsym & $0$ & 4/4 (ctrl) \\
-$3\times 3$ Sylvester PD & Exact singular 1-ULP boundary + $128$ indefinite controls & $2{,}113{,}536$ strain nodes & $0$ & 128/128 + 1-ULP RO \\
-Zero-FMA FFT \& quad. & 1D/2D/3D mid-rad FFT, Cheb conv., $Q_{0,0}/Q_e/Q_v$ vs.\ Arb & 512 entries & $0$ & 12/12 RO, 12/12 env \\
-Directed C assembly & Mid-rad add/sub (\texttt{Fraction} counterex.), capture, SVD, NaN/ovf & All C helpers & $0$ & 5/5 RO + traps \\
-100\% Far-tail sweep & All $5{,}075$ core modes $\times$ $2{,}356$ orbits $\times$ $2$ dirs + $512$ SVD rows & 100\% exhaustive (no sampling) & $0$ & n/a \\
-\midrule
-Archived GPU v1 audit & \texttt{sm\_80}/\texttt{sm\_90} aggregate SASS ($45/45$ kernels, $0$ PTX \texttt{fma}) + Arb battery & 99,062 kernel + 23,913,400 cap.\ & $0$ & 40/40, 8/8, 16/16 \\
+Compiled C wrapper & \raggedright Disassembly of \texttt{librump\_blas\_cap.so} (x86-64) & $0$ & FMA control caught \\
+Rump-BLAS DGEMM & Normal, ill-conditioned $I - AB$, and subnormal matrices & $0$ & 10/10 \\
+Cholesky \& norm & Positive definite, indefinite, and nonsymmetric inputs & $0$ & 4/4 + nonsym \\
+$3\times 3$ Sylvester PD & Boundary singular and indefinite $3\times 3$ matrices & $0$ & 128/128 + boundary \\
+FFT, conv., \& forms & Interval FFTs, Chebyshev convolution, $Q_{0,0}/Q_e/Q_v$, C helpers & $0$ & 29/29 \\
 \bottomrule
 \end{tabular}
 \end{table}

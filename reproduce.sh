@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Single-command Open-CPU verification & manuscript reproduction pipeline for:
-#   "A Computer-Assisted Existence Proof of a Three-Dimensional Wall-Bounded
-#    Plane Couette Equilibrium in Nagata's Symmetry Class" (v2.0.1 Open-CPU)
+# Single-command CPU verification and manuscript reproduction pipeline for:
+#   "A Computer-Assisted Proof of a Three-Dimensional Equilibrium of Plane Couette Flow" (v2.1.0)
 #
 # Usage:
 #   ./reproduce.sh [--quick] [--full-cold-replay]
 #
-# Default (--quick): builds zero-FMA librump_blas_cap.so + mutants, runs Gate G0
-# core audit under python3 -OO, regenerates LaTeX tables & figures, compiles
-# manuscript PDF cleanly, and runs python3 -OO scripts/verify_paper_numbers.py.
-# Pass --full-cold-replay to also re-run the full ~38.9 min (64-vCPU EPYC) cold
-# from-source Open-CPU proof from data/nagata_Re140_final.npz.
+# Default (--quick): builds librump_blas_cap.so and negative-control mutants,
+# runs the arithmetic soundness battery under python3 -OO, regenerates LaTeX
+# tables and figures, compiles paper/manuscript.pdf, and runs
+# python3 -OO scripts/verify_paper_numbers.py --self-test-mutants.
+# Pass --full-cold-replay to also re-run the complete ~38.9 min (64-vCPU EPYC)
+# cold from-source proof directly from data/nagata_Re140_final.npz.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,15 +33,15 @@ PYTHON="${PYTHON:-python3}"
 PYTHON_ARB="${PYTHON_ARB:-$PYTHON}"
 PYTHON_PLOT="${PYTHON_PLOT:-$PYTHON}"
 
-echo "=== [1/4] Building Zero-FMA Rump-BLAS Core & Planted Mutants ==="
+echo "=== [1/4] Building C99 Directed-Rounding / Rump-BLAS Library & Negative Controls ==="
 make
 
-echo "=== [2/4] Running Gate G0 Disassembly, Soundness, & Mutant Battery (python3 -OO) ==="
+echo "=== [2/4] Running Arithmetic Soundness & Negative-Control Battery (python3 -OO) ==="
 mkdir -p results/rerun
 "$PYTHON_ARB" -OO src/audit_core_g0.py --out results/rerun/g0_core_audit.json
 
 if [[ "$RUN_FULL" -eq 1 ]]; then
-  echo "=== [2b/4] Running Full Cold From-Source Open-CPU Proof (python3 -OO) ==="
+  echo "=== [2b/4] Running Full Cold From-Source CPU Proof (python3 -OO) ==="
   "$PYTHON_ARB" -OO src/verify_nagata_open_cpu.py \
     --sol-npz data/nagata_Re140_final.npz \
     --out results/rerun/nagata_Re140_open_cpu_cold_v2_cert.json
@@ -63,6 +63,6 @@ done
   pdflatex -interaction=nonstopmode manuscript.tex >/dev/null
 )
 
-echo "=== [4/4] Deterministic Number, Inequality, AST-Assert, & SHA-256 Manifest Audit (python3 -OO) ==="
-"$PYTHON_ARB" -OO scripts/verify_paper_numbers.py --self-test-mutants
-echo "=== NAGATA v2.0.0 OPEN-CPU REPRODUCTION COMPLETE ==="
+echo "=== [4/4] Deterministic Number, Closure, AST-Assert, & SHA-256 Manifest Audit (python3 -OO) ==="
+"$PYTHON_PLOT" -OO scripts/verify_paper_numbers.py --self-test-mutants
+echo "=== NAGATA v2.1.0 CPU REPRODUCTION COMPLETE ==="

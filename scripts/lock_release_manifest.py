@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """
-Generate results/manifest_sha256.json for nagata-3d-cap-cert v2.0.0
-(v2.0.1 Open-CPU Revision): locks all tracked open-CPU C/Python
-verifier sources, cold-replay certificates, lightweight archived GPU v1
-cross-check summary JSONs (zero mangled SASS symbol dumps, zero GPU logs,
-zero external .npz asset downloads required), manuscript, tables, and figures.
+Generate results/manifest_sha256.json for nagata-3d-cap-cert v2.1.0:
+locks all tracked open-source CPU C/Python verifier sources, locked
+cold-replay verification certificates, manuscript, tables, and figures.
 Runs cleanly under both normal Python and python3 -OO.
 """
 import hashlib
@@ -31,9 +29,6 @@ TRACKED_FILES = [
     "src/nagata_prep_arb.py",
     "src/verify_nagata_open_cpu.py",
     "src/audit_core_g0.py",
-    "src/prep_exact_nagata_arb.py",
-    "src/verify_arb_cpu_nagata.py",
-    "src/verify_far_tail_arb_independent.py",
     "src/verify_nagata_branch_id.py",
     "src/find_nagata_equilibrium.py",
     "src/waleffe_continuation_nagata.py",
@@ -47,23 +42,8 @@ TRACKED_FILES = [
     "results/cold_replay_v2/remote_sha256.txt",
     "results/cold_replay_v2/local_sha256.txt",
     "results/arb_precert_constants.json",
-    "results/nagata_unified_cert.json",
-    "results/sass_audit_unified.json",
-    "results/arb_cpu_verification_unified.json",
-    "results/certification_verdict.json",
     "results/branch_id_coarse.json",
-    "results/sm80_a100_cert.json",
-    "results/sm80_a100_sass.json",
-    "results/sm80_a100_arb_cpu_verification.json",
-    "results/sm90_h100_cert.json",
-    "results/sm90_h100_sass.json",
-    "results/sm90_h100_arb_cpu_verification.json",
-    "results/sm90_h100_arb_far_tail_core256.json",
-    "results/verdict_dual_gpu.json",
-    "results/sm90_h100_arb_far_tail_full5075.json",
-    "results/sm90_h100_arb_far_tail_bundle256.json",
     "results/branch_id_multigrid.json",
-    "results/verdict_far_tail_and_branch.json",
     "paper/manuscript.tex",
     "paper/manuscript.bbl",
     "paper/references.bib",
@@ -99,8 +79,8 @@ def main():
 
     manifest = {
         "project_id": "nagata-3d-cap-cert",
-        "release_tag": "v2.0.1",
-        "release_scope": "100% Open-CPU cold from-source proof verifier, locked certificates, and archived GPU v1 summary JSONs (MIT License; zero external binary downloads required)",
+        "release_tag": "v2.1.0",
+        "release_scope": "Self-contained open-source CPU cold from-source proof verifier, locked certificates, and FoCM manuscript sources (MIT License)",
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "file_count": len(files_map),
         "files": files_map,
@@ -109,7 +89,7 @@ def main():
     with open(m_path, "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")
-    print(f"Wrote {m_path} ({len(files_map)} tracked files locked; zero external downloads required)")
+    print(f"Wrote {m_path} ({len(files_map)} tracked files locked)")
     print(f"  results/manifest_sha256.json: {sha256_file(m_path)}")
 
 
